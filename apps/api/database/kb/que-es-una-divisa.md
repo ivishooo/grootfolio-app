@@ -55,8 +55,10 @@ oficial del Banco Nación (BNA)**, que es al que efectivamente comprás o vendé
 dólares en el banco:
 
 - Al **valuar** tus dólares, euros o pesos cargados como divisa.
-- Al calcular el **costo** de una compra de divisas hecha en pesos, con el
-  dólar BNA del día de la operación.
+- Al calcular la **ganancia o pérdida** de una compra de divisas hecha en
+  pesos: se compara el precio que pagaste con el dólar BNA de hoy. Si compraste
+  dólares a $ 1.550 y hoy el BNA está a $ 1.605, tus dólares rinden +3,5%: es
+  lo que ganaron tus pesos por pasarse a dólares.
 - Al **mostrar los importes en pesos**, si elegiste ver la aplicación en ARS
   desde Configuración.
 - Al **sugerirte el precio** cuando cargás una compra de dólares pagada en
@@ -65,6 +67,9 @@ dólares en el banco:
 Se toma el punto medio entre la compra y la venta del BNA. El euro y las otras
 monedas se cotizan contra el dólar con un proveedor de referencia
 internacional, y de ahí a pesos con el mismo dólar BNA.
+
+Una divisa no se puede pagar con ella misma: si cargás dólares, elegís si los
+pagaste en pesos o en euros, no en dólares.
 
 Los **CEDEARs y las acciones argentinas** son la excepción: su precio en pesos
 ya trae incorporado el dólar contado con liquidación (CCL), así que para

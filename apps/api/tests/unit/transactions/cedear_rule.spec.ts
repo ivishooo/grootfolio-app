@@ -11,6 +11,7 @@ import assert from 'node:assert/strict'
 import {
   cedearMismatch,
   quoteCurrencyFor,
+  sameCurrencyMismatch,
   sortCedearsFirst,
 } from '../../../app/services/assets/cedear_rule.js'
 
@@ -74,4 +75,13 @@ test('sortCedearsFirst es estable con varios pares', () => {
     { symbol: 'ADBE.BA' },
   ])
   assert.deepEqual(r.map((x) => x.symbol), ['AAPL.BA', 'AAPL', 'ADBE.BA', 'ADBE'])
+})
+
+test('sameCurrencyMismatch: rechaza pagar una divisa con ella misma (GF-022)', () => {
+  const r = sameCurrencyMismatch('USD', 'currency', 'usd')
+  assert.equal(r?.code, 'TX_SAME_CURRENCY')
+  assert.equal(sameCurrencyMismatch('USD', 'currency', 'ARS'), null)
+  assert.equal(sameCurrencyMismatch('ARS', 'currency', 'USD'), null)
+  // Solo aplica a divisas: una acción en USD pagada en USD es lo normal.
+  assert.equal(sameCurrencyMismatch('USD', 'stock', 'USD'), null)
 })

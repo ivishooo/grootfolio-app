@@ -27,9 +27,9 @@ export default class PortfolioController {
 
     // FX de cada transaccion a la fecha en que se opero, para normalizar el
     // costo a USD base. Mismo helper que el ledger de Reportes.
-    const { rateFor } = await resolveTxRates(transactions)
+    const { pnlRateFor } = await resolveTxRates(transactions)
 
-    const holdings = aggregateHoldings(transactions, rateFor)
+    const holdings = aggregateHoldings(transactions, pnlRateFor)
     const assetRefs = holdings.map((h) => ({
       id: h.assetId,
       symbol: h.asset.symbol,

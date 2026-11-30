@@ -10,9 +10,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { assetTypeLabel, dateInputToISO, formatCurrency, formatPctArrow, formatQuantity, isoToDateInput, todayYmd, updateTransactionInputSchema } from '@grootfolio/shared'
+import { assetTypeLabel, dateInputToISO, formatCurrency, formatPctArrow, formatQuantity, isoToDateInput, parseMoneyInput, paymentCurrenciesFor, todayYmd, toMoneyInput, updateTransactionInputSchema } from '@grootfolio/shared'
+import { MoneyField } from '@/components/ui/MoneyField'
 import { DateField } from '@/components/ui/DateField'
-import type { AssetType, Holding, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
+import type { AssetType, Holding, PriceCurrency, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
 import {
   useDeleteAssetPosition,
   useDeleteTransaction,
@@ -43,8 +44,6 @@ const SORTS = [
 ] as const
 type SortId = (typeof SORTS)[number]['id']
 
-const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
-type PriceCurrency = (typeof PRICE_CURRENCIES)[number]
 
 function isoToDdmmyyyy(iso: string): string {
   const d = new Date(iso)
@@ -295,7 +294,7 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
             {transactions.length === 0 ? (
               <Text style={{ color: theme.text.muted, fontSize: 13 }}>Sin operaciones para este activo.</Text>
             ) : (
-              transactions.map((tx) => <TransactionItem key={tx.id} tx={tx} symbol={h.asset.symbol} />)
+              transactions.map((tx) => <TransactionItem key={tx.id} tx={tx} symbol={h.asset.symbol} type={h.asset.type} />)
             )}
           </View>
 
@@ -312,12 +311,12 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
   )
 }
 
-function TransactionItem({ tx, symbol }: { tx: Transaction; symbol: string }) {
+function TransactionItem({ tx, symbol, type }: { tx: Transaction; symbol: string; type: AssetType }) {
   // Sin conversión a propósito: la operación se muestra en la moneda con la que
   // se hizo (`tx.priceCurrency`), que es el registro histórico.
   const { theme } = useTheme()
   const [editing, setEditing] = useState(false)
-  if (editing) return <TransactionEditForm tx={tx} onClose={() => setEditing(false)} />
+  if (editing) return <TransactionEditForm tx={tx} symbol={symbol} type={type} onClose={() => setEditing(false)} />
   const isBuy = tx.kind === 'buy'
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, backgroundColor: theme.background.surface, paddingLeft: 10, paddingVertical: 4 }}>
@@ -339,7 +338,7 @@ function TransactionItem({ tx, symbol }: { tx: Transaction; symbol: string }) {
   )
 }
 
-function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
+function TransactionEditForm({ tx, symbol, type, onClose }: { tx: Transaction; symbol: string; type: AssetType; onClose: () => void }) {
   const { theme } = useTheme()
   const { toast } = useToast()
   const confirm = useConfirm()
@@ -367,9 +366,15 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
   }
   const [kind, setKind] = useState<'buy' | 'sell'>(tx.kind)
   const [quantity, setQuantity] = useState(String(tx.quantity))
-  const [unitPrice, setUnitPrice] = useState(String(tx.unitPrice))
+  const [unitPrice, setUnitPrice] = useState(toMoneyInput(tx.unitPrice, 8))
   const [priceCurrency, setPriceCurrency] = useState(tx.priceCurrency as PriceCurrency)
-  const [fee, setFee] = useState(String(tx.fee))
+  const [fee, setFee] = useState(toMoneyInput(tx.fee))
+  // Una divisa no se paga con ella misma (GF-022); si una operación vieja quedó
+  // así, se muestra igual para poder corregirla.
+  const payOptions = paymentCurrenciesFor(type, symbol)
+  const currencyOptions = payOptions.includes(tx.priceCurrency as PriceCurrency)
+    ? payOptions
+    : [tx.priceCurrency as PriceCurrency, ...payOptions]
   const [purchasedAt, setPurchasedAt] = useState(isoToDateInput(tx.purchasedAt))
   const [notes, setNotes] = useState(tx.notes ?? '')
   const [formError, setFormError] = useState<string | null>(null)
@@ -377,9 +382,11 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
   const handleSave = () => {
     const input: UpdateTransactionInput = { kind }
     if (quantity.trim() !== '') input.quantity = parseFloat(quantity)
-    if (unitPrice.trim() !== '') input.unitPrice = parseFloat(unitPrice)
+    const price = parseMoneyInput(unitPrice)
+    if (price !== null) input.unitPrice = price
     if (priceCurrency.trim() !== '') input.priceCurrency = priceCurrency
-    if (fee.trim() !== '') input.fee = parseFloat(fee)
+    const feeValue = parseMoneyInput(fee)
+    if (feeValue !== null) input.fee = feeValue
     if (notes.trim() !== '') input.notes = notes
     // Mediodía local (dateInputToISO): el UTC de medianoche guardaba el día anterior.
     if (purchasedAt) input.purchasedAt = dateInputToISO(purchasedAt)
@@ -410,11 +417,11 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
         <Button variant={kind === 'sell' ? 'primary' : 'secondary'} size="sm" onPress={() => setKind('sell')} style={{ flex: 1 }}>Venta</Button>
       </View>
       <FormField label="Cantidad" value={quantity} onChange={setQuantity} keyboard="numeric" />
-      <FormField label="Precio unitario" value={unitPrice} onChange={setUnitPrice} keyboard="numeric" />
+      <MoneyField label="Precio unitario" value={unitPrice} onChange={setUnitPrice} currency={priceCurrency} maxDecimals={8} />
       <View style={{ gap: 6 }}>
         <Text style={{ color: theme.text.secondary, fontSize: 13, fontWeight: '600' }}>Moneda del precio</Text>
         <View style={{ flexDirection: 'row', gap: 8, backgroundColor: theme.background.muted, borderRadius: 10, padding: 4 }}>
-          {PRICE_CURRENCIES.map((cur) => {
+          {currencyOptions.map((cur) => {
             const active = cur === priceCurrency
             return (
               <TouchableOpacity
@@ -428,7 +435,7 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
           })}
         </View>
       </View>
-      <FormField label="Comisión" value={fee} onChange={setFee} keyboard="numeric" />
+      <MoneyField label="Comisión" value={fee} onChange={setFee} currency={priceCurrency} />
       <DateField label={tx.kind === 'sell' ? 'Fecha de venta' : 'Fecha de compra'} value={purchasedAt} onChange={setPurchasedAt} max={todayYmd()} />
       <FormField label="Notas" value={notes} onChange={setNotes} multiline />
 

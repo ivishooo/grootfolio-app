@@ -18,8 +18,26 @@ import type { AssetType } from '@grootfolio/shared/types'
 export const BYMA_SUFFIX = '.BA'
 
 export interface CurrencyMismatch {
-  code: 'TX_CURRENCY_MISMATCH'
+  code: 'TX_CURRENCY_MISMATCH' | 'TX_SAME_CURRENCY'
   message: string
+}
+
+/**
+ * Una divisa no se paga con ella misma (GF-022): «compré USD pagando USD» no es
+ * una operación, y valuada daba siempre 0% o, con el precio mal puesto, una
+ * rentabilidad inventada. Devuelve el error, o `null` si la combinación vale.
+ */
+export function sameCurrencyMismatch(
+  symbol: string,
+  type: AssetType,
+  priceCurrency: string
+): CurrencyMismatch | null {
+  if (type !== 'currency') return null
+  if (symbol.toUpperCase() !== priceCurrency.toUpperCase()) return null
+  return {
+    code: 'TX_SAME_CURRENCY',
+    message: `No podés pagar ${symbol.toUpperCase()} con ${symbol.toUpperCase()}: elegí la moneda con la que lo compraste.`,
+  }
 }
 
 /**
