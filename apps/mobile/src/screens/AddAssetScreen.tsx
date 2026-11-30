@@ -12,7 +12,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGroot } from '@/components/groot/GrootProvider'
 import { useTheme } from '@/theme/ThemeProvider'
-import { assetTypeLabel, createTransactionInputSchema, dateInputToISO, formatCurrency, formatQuantity, todayYmd, type AssetSearchResult, type CreateTransactionInput } from '@grootfolio/shared'
+import { assetTypeLabel, createTransactionInputSchema, dateInputToISO, defaultPaymentCurrency, formatCurrency, formatQuantity, parseMoneyInput, paymentCurrenciesFor, todayYmd, toMoneyInput, type AssetSearchResult, type CreateTransactionInput } from '@grootfolio/shared'
+import { MoneyField } from '@/components/ui/MoneyField'
 import { DateField } from '@/components/ui/DateField'
 import { useCreateTransaction, usePortfolio } from '@/lib/queries'
 import type { RootStackParamList } from '@/navigation/RootNavigator'
@@ -25,7 +26,8 @@ import { assetColor } from '@/lib/asset-visual'
 
 type AssetType = CreateTransactionInput['type']
 
-const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
+/** Decimales del precio: las cripto chicas cotizan en fracciones de centavo. */
+const PRICE_DECIMALS = 8
 const TYPE_ORDER: AssetType[] = ['crypto', 'stock', 'bond', 'currency']
 const TYPE_FORM: Record<AssetType, { label: string; symbolLabel: string; qtyLabel: string; priceLabel: string; showCurrency: boolean; help?: string }> = {
   crypto: { label: 'Cripto', symbolLabel: 'Nombre del activo', qtyLabel: 'Cantidad', priceLabel: 'Precio unitario (USD)', showCurrency: false },
@@ -62,13 +64,22 @@ export function AddAssetScreen() {
     if (!h) return
     const sel = { symbol: h.asset.symbol, name: h.asset.name, type: h.asset.type as AssetType, currency: h.asset.symbol.toUpperCase().endsWith('.BA') ? 'ARS' : 'USD' }
     setSelected(sel)
-    setForm((p) => ({ ...p, symbol: sel.symbol, priceCurrency: TYPE_FORM[sel.type].showCurrency ? sel.currency : 'USD' }))
+    setForm((p) => ({ ...p, symbol: sel.symbol, priceCurrency: TYPE_FORM[sel.type].showCurrency ? defaultPaymentCurrency(sel.type, sel.symbol, sel.currency) : 'USD' }))
   }, [prefill, selected, portfolio])
 
   const type: AssetType = selected?.type ?? filterType ?? 'crypto'
   const cfg = TYPE_FORM[type]
   const c = assetColor(type)
   const holding = portfolio?.holdings.find((h) => h.asset.symbol.toUpperCase() === (selected?.symbol ?? form.symbol).trim().toUpperCase())
+
+  // Ticker escrito a mano (USD) con la misma moneda de pago: se pasa a una válida.
+  const typedSymbol = (selected?.symbol ?? form.symbol).trim().toUpperCase()
+  const payOptions = paymentCurrenciesFor(type, typedSymbol)
+  useEffect(() => {
+    if (!(paymentCurrenciesFor(type, typedSymbol) as string[]).includes(form.priceCurrency)) {
+      setForm((p) => ({ ...p, priceCurrency: defaultPaymentCurrency(type, typedSymbol) }))
+    }
+  }, [type, typedSymbol, form.priceCurrency])
 
   const updateField = (field: string, value: string) => {
     setForm((p) => ({ ...p, [field]: value }))
@@ -80,7 +91,8 @@ export function AddAssetScreen() {
     setForm((p) => ({
       ...p,
       symbol: r.symbol,
-      priceCurrency: TYPE_FORM[r.type].showCurrency && (PRICE_CURRENCIES as readonly string[]).includes(r.currency) ? r.currency : 'USD',
+      // Una divisa no se paga con ella misma (GF-022): USD arranca en pesos.
+      priceCurrency: TYPE_FORM[r.type].showCurrency ? defaultPaymentCurrency(r.type, r.symbol, r.currency) : 'USD',
     }))
     setErrors((p) => ({ ...p, symbol: '' }))
   }
@@ -109,8 +121,8 @@ export function AddAssetScreen() {
       type: type,
       kind,
       quantity: parseFloat(form.quantity) || 0,
-      unitPrice: parseFloat(form.unitPrice) || 0,
-      fee: form.fee ? parseFloat(form.fee) : 0,
+      unitPrice: parseMoneyInput(form.unitPrice) ?? 0,
+      fee: parseMoneyInput(form.fee) ?? 0,
       priceCurrency: form.priceCurrency,
       // Mediodía local: el UTC de medianoche guardaba el día anterior.
       purchasedAt: form.purchasedAt ? dateInputToISO(form.purchasedAt) : '',
@@ -145,8 +157,8 @@ export function AddAssetScreen() {
 
   const cur = cfg.showCurrency ? form.priceCurrency : 'USD'
   const qty = parseFloat(form.quantity) || 0
-  const price = parseFloat(form.unitPrice) || 0
-  const feeNum = parseFloat(form.fee) || 0
+  const price = parseMoneyInput(form.unitPrice) ?? 0
+  const feeNum = parseMoneyInput(form.fee) ?? 0
   const total = kind === 'buy' ? qty * price + feeNum : qty * price - feeNum
   const fmt = (n: number) => formatCurrency(n, cur)
   const chosen = selected !== null || form.symbol.trim() !== ''
@@ -289,18 +301,18 @@ export function AddAssetScreen() {
                 </View>
                 <FormField testID="addasset-cantidad" label={cfg.qtyLabel} placeholder="0" value={form.quantity} error={errors.quantity} keyboard="decimal-pad" onChange={(v) => updateField('quantity', v)} />
                 <View style={{ gap: 6 }}>
-                  <FormField
+                  <MoneyField
                     testID="addasset-precio"
-                    label={`${kind === 'buy' ? 'Precio que pagaste' : 'Precio al que vendiste'} (${cur})`}
-                    placeholder="0"
+                    label={kind === 'buy' ? 'Precio que pagaste' : 'Precio al que vendiste'}
+                    currency={cur}
+                    maxDecimals={PRICE_DECIMALS}
                     value={form.unitPrice}
                     error={errors.unitPrice || errors.priceCurrency}
-                    keyboard="decimal-pad"
                     onChange={(v) => updateField('unitPrice', v)}
                   />
                   {cfg.showCurrency && (
                     <View style={{ flexDirection: 'row', gap: 3, padding: 3, borderRadius: 10, backgroundColor: theme.background.muted }}>
-                      {PRICE_CURRENCIES.map((m) => {
+                      {payOptions.map((m) => {
                         const on = form.priceCurrency === m
                         return (
                           <TouchableOpacity key={m} onPress={() => updateField('priceCurrency', m)} accessibilityState={{ selected: on }} style={{ flex: 1, height: 34, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? theme.background.surface : 'transparent' }}>
@@ -313,12 +325,12 @@ export function AddAssetScreen() {
                   {todayPrice !== null && (
                     <Text style={{ color: theme.text.muted, fontSize: 12 }}>
                       Hoy cotiza {formatCurrency(todayPrice, 'USD')} ·{' '}
-                      <Text onPress={() => updateField('unitPrice', String(todayPrice))} style={{ color: theme.brand.ink, fontWeight: '600' }}>Usar este</Text>
+                      <Text onPress={() => updateField('unitPrice', toMoneyInput(todayPrice, PRICE_DECIMALS))} style={{ color: theme.brand.ink, fontWeight: '600' }}>Usar este</Text>
                     </Text>
                   )}
                 </View>
                 <DateField testID="add-fecha" label={kind === 'buy' ? 'Fecha de compra' : 'Fecha de venta'} value={form.purchasedAt} error={errors.purchasedAt} max={todayYmd()} onChange={(v) => updateField('purchasedAt', v)} />
-                <FormField label="Comisión · opcional" placeholder="0" value={form.fee} keyboard="decimal-pad" onChange={(v) => updateField('fee', v)} />
+                <MoneyField label="Comisión" optional currency={cur} value={form.fee} onChange={(v) => updateField('fee', v)} />
                 {showNotes ? (
                   <FormField label="Nota · opcional" value={form.notes} multiline onChange={(v) => updateField('notes', v)} />
                 ) : (

@@ -79,8 +79,8 @@ export default class ReportsController {
       return response.status(200).send({ summary: empty })
     }
 
-    const { rateFor } = await resolveTxRates(txs)
-    const realized = computeRealizedPnl(txs, rateFor)
+    const { pnlRateFor } = await resolveTxRates(txs)
+    const realized = computeRealizedPnl(txs, pnlRateFor)
 
     // Balance historico mark-to-market: reutiliza computeMonthlyReturn (crypto-only).
     const cryptoRefs = new Map<string, AssetRef>()

@@ -22,7 +22,7 @@
  */
 import logger from '@adonisjs/core/services/logger'
 import type Transaction from '#models/transaction'
-import { getRateToUsdAt, type FxOptions } from './fx_service.js'
+import { getRateToUsd, getRateToUsdAt, type FxOptions } from './fx_service.js'
 
 export interface TxRates {
   /** rateToUsd por id de transaccion. */
@@ -31,6 +31,20 @@ export interface TxRates {
   approxByTx: Map<string, boolean>
   /** Helper listo para inyectar en los services puros. */
   rateFor: (tx: Transaction) => number
+  /**
+   * Tasa para medir rendimiento (holdings, portafolio, realizado). Igual a
+   * `rateFor` salvo en las divisas pagadas en otra moneda (GF-022): ahí el
+   * costo se pasa a USD con el dólar BNA de HOY, así la ganancia queda medida
+   * en la moneda con la que se pagó. Comprar US$ 10.000 a $1.550 con el BNA a
+   * $1.605 rinde +3,5% (lo que ganaron tus pesos), no −1% (que era comparar
+   * lo pagado contra el BNA de ese día). El ledger sigue con `rateByTx`.
+   */
+  pnlRateFor: (tx: Transaction) => number
+}
+
+/** Divisa comprada con otra moneda: su rendimiento se mide en la moneda de pago. */
+function measuredInPaymentCurrency(tx: Transaction): boolean {
+  return tx.asset?.type === 'currency' && tx.priceCurrency !== tx.asset.currency
 }
 
 /** Fuente de FX de la transaccion: BNA si el activo es una divisa. */
@@ -82,5 +96,19 @@ export async function resolveTxRates(transactions: Transaction[]): Promise<TxRat
     approxByTx.set(tx.id, resolved.approx)
   }
 
-  return { rateByTx, approxByTx, rateFor: (tx) => rateByTx.get(tx.id) ?? 1 }
+  // Tasa de hoy por moneda de pago, solo para las divisas (BNA, ADR-0007).
+  const currentByCurrency = new Map<string, number>()
+  for (const tx of transactions) {
+    if (tx.priceCurrency === 'USD' || !measuredInPaymentCurrency(tx)) continue
+    if (currentByCurrency.has(tx.priceCurrency)) continue
+    const current = await getRateToUsd(tx.priceCurrency, { ars: 'bna' })
+    if (current !== null) currentByCurrency.set(tx.priceCurrency, current)
+  }
+
+  const rateFor = (tx: Transaction) => rateByTx.get(tx.id) ?? 1
+  const pnlRateFor = (tx: Transaction) =>
+    (measuredInPaymentCurrency(tx) ? currentByCurrency.get(tx.priceCurrency) : undefined) ??
+    rateFor(tx)
+
+  return { rateByTx, approxByTx, rateFor, pnlRateFor }
 }

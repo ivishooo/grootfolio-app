@@ -47,6 +47,27 @@ export const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
 export type PriceCurrency = (typeof PRICE_CURRENCIES)[number]
 
 /**
+ * Monedas con las que se puede pagar un activo (GF-022). Una divisa no se paga
+ * con ella misma: «compré USD pagando USD» no es una operación. La API lo
+ * rechaza igual (TX_SAME_CURRENCY); esto lo saca de los selectores.
+ */
+export function paymentCurrenciesFor(type: AssetType, symbol: string): PriceCurrency[] {
+  const sym = symbol.trim().toUpperCase()
+  if (type !== 'currency') return [...PRICE_CURRENCIES]
+  return PRICE_CURRENCIES.filter((c) => c !== sym)
+}
+
+/**
+ * Moneda de pago por defecto: la del activo si se puede pagar con ella; si no
+ * (una divisa), pesos, que es como se compran dólares o euros en Argentina.
+ */
+export function defaultPaymentCurrency(type: AssetType, symbol: string, assetCurrency = 'USD'): PriceCurrency {
+  const options = paymentCurrenciesFor(type, symbol)
+  const wanted = (type === 'currency' ? 'ARS' : assetCurrency.toUpperCase()) as PriceCurrency
+  return options.includes(wanted) ? wanted : (options[0] ?? 'USD')
+}
+
+/**
  * Cuantos decimales tiene sentido mostrar para un importe.
  *
  * Con `maximumFractionDigits: 0` fijo, un activo que cotiza a US$ 0,45 se
@@ -323,3 +344,4 @@ export function formatPctArrow(value: number | null | undefined, fractionDigits 
 // Groot, el asistente (rediseño v2, ADR-0006)
 export * from './groot'
 export * from './calendar'
+export * from './money-input'

@@ -10,7 +10,19 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DatePicker } from '@/components/ui/DatePicker'
-import { assetTypeLabel, createTransactionInputSchema, formatCurrency, formatQuantity, dateInputToISO, isoToDateInput } from '@grootfolio/shared'
+import { MoneyInput } from '@/components/ui/MoneyInput'
+import {
+  assetTypeLabel,
+  createTransactionInputSchema,
+  dateInputToISO,
+  defaultPaymentCurrency,
+  formatCurrency,
+  formatQuantity,
+  isoToDateInput,
+  parseMoneyInput,
+  paymentCurrenciesFor,
+  toMoneyInput,
+} from '@grootfolio/shared'
 import type { AssetSearchResult, AssetType, Holding } from '@grootfolio/shared'
 import { useCreateTransaction, useFxRates, usePortfolio } from '@/lib/queries'
 import { useGroot } from '@/components/groot/GrootProvider'
@@ -18,8 +30,6 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { AssetAutocomplete } from '@/components/ui/AssetAutocomplete'
 import { AssetAvatar } from '@/components/ui/AssetAvatar'
 import { assetColor } from '@/lib/asset-visual'
-
-const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
 
 const TYPE_FORM: Record<AssetType, {
   label: string
@@ -41,6 +51,9 @@ const TYPE_ORDER: AssetType[] = ['crypto', 'stock', 'bond', 'currency']
 
 /** Hoy en hora local, para el default y el tope del campo de fecha. */
 const todayInput = () => isoToDateInput(new Date().toISOString())
+
+/** Decimales del precio: las cripto chicas cotizan en fracciones de centavo. */
+const PRICE_DECIMALS = 8
 
 const emptyForm = { symbol: '', quantity: '', unitPrice: '', fee: '', priceCurrency: 'USD', purchasedAt: todayInput(), notes: '' }
 
@@ -100,13 +113,27 @@ export function AddAssetPage() {
     if (!h) return
     const sel = { symbol: h.asset.symbol, name: h.asset.name, type: h.asset.type as AssetType, currency: h.asset.symbol.toUpperCase().endsWith('.BA') ? 'ARS' : 'USD' }
     setSelected(sel)
-    setForm((p) => ({ ...p, symbol: sel.symbol, priceCurrency: TYPE_FORM[sel.type].showCurrency ? sel.currency : 'USD' }))
+    setForm((p) => ({
+      ...p,
+      symbol: sel.symbol,
+      priceCurrency: TYPE_FORM[sel.type].showCurrency ? defaultPaymentCurrency(sel.type, sel.symbol, sel.currency) : 'USD',
+    }))
   }, [prefill, selected, portfolio])
 
   const type: AssetType = selected?.type ?? filterType ?? 'crypto'
   const holding: Holding | undefined = portfolio?.holdings.find(
     (h) => h.asset.symbol.toUpperCase() === (selected?.symbol ?? form.symbol).trim().toUpperCase(),
   )
+
+  // Si el ticker se escribe a mano (USD) y la moneda de pago quedó igual, se
+  // pasa a la primera válida: una divisa no se paga con ella misma (GF-022).
+  const typedSymbol = (selected?.symbol ?? form.symbol).trim().toUpperCase()
+  useEffect(() => {
+    const options = paymentCurrenciesFor(type, typedSymbol)
+    if (!(options as string[]).includes(form.priceCurrency)) {
+      setForm((p) => ({ ...p, priceCurrency: defaultPaymentCurrency(type, typedSymbol) }))
+    }
+  }, [type, typedSymbol, form.priceCurrency])
 
   const updateField = (field: string, value: string) => {
     setForm((p) => ({ ...p, [field]: value }))
@@ -137,8 +164,8 @@ export function AddAssetPage() {
       type: type,
       kind,
       quantity: parseFloat(form.quantity) || 0,
-      unitPrice: parseFloat(form.unitPrice) || 0,
-      fee: form.fee ? parseFloat(form.fee) : 0,
+      unitPrice: parseMoneyInput(form.unitPrice) ?? 0,
+      fee: parseMoneyInput(form.fee) ?? 0,
       priceCurrency: form.priceCurrency,
       // dateInputToISO ancla al mediodia local: `new Date('2026-08-01')` se parsea
       // como medianoche UTC y en Argentina caia el dia anterior.
@@ -174,8 +201,8 @@ export function AddAssetPage() {
     setForm((p) => ({
       ...p,
       symbol: r.symbol,
-      priceCurrency:
-        TYPE_FORM[r.type].showCurrency && (PRICE_CURRENCIES as readonly string[]).includes(r.currency) ? r.currency : 'USD',
+      // Una divisa no se paga con ella misma (GF-022): USD arranca en pesos.
+      priceCurrency: TYPE_FORM[r.type].showCurrency ? defaultPaymentCurrency(r.type, r.symbol, r.currency) : 'USD',
     }))
     setErrors((p) => ({ ...p, symbol: '' }))
     setSubmitError(null)
@@ -192,8 +219,8 @@ export function AddAssetPage() {
   const c = assetColor(type)
   const cur = cfg.showCurrency ? form.priceCurrency : 'USD'
   const qty = parseFloat(form.quantity) || 0
-  const price = parseFloat(form.unitPrice) || 0
-  const fee = parseFloat(form.fee) || 0
+  const price = parseMoneyInput(form.unitPrice) ?? 0
+  const fee = parseMoneyInput(form.fee) ?? 0
   const subtotal = qty * price
   const total = kind === 'buy' ? subtotal + fee : subtotal - fee
   const fmt = (n: number) => formatCurrency(n, cur)
@@ -205,6 +232,7 @@ export function AddAssetPage() {
   // Divisas en pesos (GF-021): sugerimos el dólar BNA, el mismo con el que se
   // valúan. `rates` trae unidades por USD (ARS por BNA, EUR por Frankfurter).
   const sym0 = (selected?.symbol ?? form.symbol).trim().toUpperCase()
+  const payOptions = paymentCurrenciesFor(type, sym0)
   const arsPerUsd = fxRates?.rates?.ARS
   const symPerUsd = sym0 === 'USD' ? 1 : fxRates?.rates?.[sym0]
   const bnaPrice =
@@ -332,7 +360,7 @@ export function AddAssetPage() {
                     ) : todayPrice !== null ? (
                       <>
                         {bnaPrice !== null ? `Hoy, al dólar BNA: ${formatCurrency(todayPrice, 'ARS')}` : `Hoy cotiza ${formatCurrency(todayPrice, 'USD')}`} ·{' '}
-                        <button type="button" onClick={() => updateField('unitPrice', String(todayPrice))} className="font-semibold text-brand-ink hover:underline">
+                        <button type="button" onClick={() => updateField('unitPrice', toMoneyInput(todayPrice, PRICE_DECIMALS))} className="font-semibold text-brand-ink hover:underline">
                           Usar este
                         </button>
                       </>
@@ -340,7 +368,9 @@ export function AddAssetPage() {
                   }
                 >
                   <div className="flex gap-2">
-                    <input id="f-price" className={fieldCls} type="number" inputMode="decimal" placeholder="0" value={form.unitPrice} onChange={(e) => updateField('unitPrice', e.target.value)} />
+                    <div className="min-w-0 flex-1">
+                      <MoneyInput id="f-price" className={fieldCls} currency={cur} maxDecimals={PRICE_DECIMALS} placeholder="0" value={form.unitPrice} onChange={(v) => updateField('unitPrice', v)} />
+                    </div>
                     {cfg.showCurrency ? (
                       <select
                         value={form.priceCurrency}
@@ -348,7 +378,7 @@ export function AddAssetPage() {
                         aria-label="Moneda del precio"
                         className="h-[46px] rounded-[10px] border border-ctl bg-surface px-2 text-sm"
                       >
-                        {PRICE_CURRENCIES.map((m) => (
+                        {payOptions.map((m) => (
                           <option key={m} value={m}>{m}</option>
                         ))}
                       </select>
@@ -361,7 +391,7 @@ export function AddAssetPage() {
                   <DatePicker id="f-date" className={fieldCls} max={todayInput()} value={form.purchasedAt} onChange={(v) => updateField('purchasedAt', v)} aria-invalid={errors.purchasedAt ? true : undefined} />
                 </Field>
                 <Field label="Comisión" optional htmlFor="f-fee">
-                  <input id="f-fee" className={fieldCls} type="number" inputMode="decimal" placeholder="0" value={form.fee} onChange={(e) => updateField('fee', e.target.value)} />
+                  <MoneyInput id="f-fee" className={fieldCls} currency={cur} placeholder="0" value={form.fee} onChange={(v) => updateField('fee', v)} />
                 </Field>
               </div>
               {showNotes ? (

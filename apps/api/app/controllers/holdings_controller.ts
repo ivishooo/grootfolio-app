@@ -23,9 +23,9 @@ export default class HoldingsController {
 
     // FX de cada transaccion a la fecha en que se opero, para normalizar el
     // costo (avgPrice) a USD.
-    const { rateFor } = await resolveTxRates(transactions)
+    const { pnlRateFor } = await resolveTxRates(transactions)
 
-    const holdings = aggregateHoldings(transactions, rateFor)
+    const holdings = aggregateHoldings(transactions, pnlRateFor)
     return response.status(200).send({ holdings })
   }
 }

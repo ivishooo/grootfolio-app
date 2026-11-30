@@ -247,8 +247,8 @@ export default class AdminUsersController {
 
     let portfolioValue = 0
     if (transactions.length > 0) {
-      const { rateFor } = await resolveTxRates(transactions)
-      const holdings = aggregateHoldings(transactions, rateFor)
+      const { pnlRateFor } = await resolveTxRates(transactions)
+      const holdings = aggregateHoldings(transactions, pnlRateFor)
       const assetRefs = holdings.map((h) => ({ id: h.assetId, symbol: h.asset.symbol, type: h.asset.type }))
       const prices = assetRefs.length > 0 ? await getPrices(assetRefs) : {}
       portfolioValue = aggregatePortfolio(holdings, prices).totalValue

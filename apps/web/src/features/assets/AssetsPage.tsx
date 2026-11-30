@@ -18,10 +18,13 @@ import {
   formatPctArrow,
   formatQuantity,
   isoToDateInput,
+  parseMoneyInput,
+  paymentCurrenciesFor,
+  toMoneyInput,
   updateTransactionInputSchema,
 } from '@grootfolio/shared'
 import { useMoney, signedMoney } from '@/lib/money'
-import type { AssetType, Holding, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
+import type { AssetType, Holding, PriceCurrency, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
 import {
   useDeleteAssetPosition,
   useDeleteTransaction,
@@ -32,6 +35,7 @@ import {
 import { useToast } from '@/components/ui/ToastProvider'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { Button } from '@/components/ui/Button'
+import { MoneyInput } from '@/components/ui/MoneyInput'
 import { Input } from '@/components/ui/Input'
 import { AssetAvatar } from '@/components/ui/AssetAvatar'
 import { DayChip } from '@/components/ui/DayChip'
@@ -39,8 +43,6 @@ import { assetColor } from '@/lib/asset-visual'
 import { useTheme } from '@/theme/ThemeProvider'
 import { EmptyState, ErrorState } from '@/components/ui/States'
 
-const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
-type PriceCurrency = (typeof PRICE_CURRENCIES)[number]
 
 const CARD = 'rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgba(15,23,42,.05)] dark:shadow-none'
 const TYPE_ORDER: AssetType[] = ['crypto', 'stock', 'bond', 'currency']
@@ -333,7 +335,7 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
             ) : (
               <div className="space-y-1.5">
                 {transactions.map((tx) => (
-                  <TransactionItem key={tx.id} tx={tx} symbol={h.asset.symbol} />
+                  <TransactionItem key={tx.id} tx={tx} symbol={h.asset.symbol} type={h.asset.type} />
                 ))}
               </div>
             )}
@@ -356,9 +358,9 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
   )
 }
 
-function TransactionItem({ tx, symbol }: { tx: Transaction; symbol: string }) {
+function TransactionItem({ tx, symbol, type }: { tx: Transaction; symbol: string; type: AssetType }) {
   const [editing, setEditing] = useState(false)
-  if (editing) return <TransactionEditForm tx={tx} onClose={() => setEditing(false)} />
+  if (editing) return <TransactionEditForm tx={tx} symbol={symbol} type={type} onClose={() => setEditing(false)} />
   const buy = tx.kind === 'buy'
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] bg-surface px-3 py-2 text-[13px]">
@@ -377,7 +379,7 @@ function TransactionItem({ tx, symbol }: { tx: Transaction; symbol: string }) {
   )
 }
 
-function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
+function TransactionEditForm({ tx, symbol, type, onClose }: { tx: Transaction; symbol: string; type: AssetType; onClose: () => void }) {
   const updateTx = useUpdateTransaction()
   const deleteTx = useDeleteTransaction()
   const { toast } = useToast()
@@ -404,9 +406,15 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
   }
   const [kind, setKind] = useState<'buy' | 'sell'>(tx.kind)
   const [quantity, setQuantity] = useState(String(tx.quantity))
-  const [unitPrice, setUnitPrice] = useState(String(tx.unitPrice))
+  const [unitPrice, setUnitPrice] = useState(toMoneyInput(tx.unitPrice, 8))
   const [priceCurrency, setPriceCurrency] = useState(tx.priceCurrency as PriceCurrency)
-  const [fee, setFee] = useState(String(tx.fee))
+  const [fee, setFee] = useState(toMoneyInput(tx.fee))
+  // Una divisa no se paga con ella misma (GF-022). Si una operación vieja quedó
+  // así, se muestra igual para que se pueda corregir.
+  const payOptions = paymentCurrenciesFor(type, symbol)
+  const currencyOptions = payOptions.includes(tx.priceCurrency as PriceCurrency)
+    ? payOptions
+    : [tx.priceCurrency as PriceCurrency, ...payOptions]
   const [purchasedAt, setPurchasedAt] = useState(isoToDateInput(tx.purchasedAt))
   const [notes, setNotes] = useState(tx.notes ?? '')
   const [formError, setFormError] = useState<string | null>(null)
@@ -414,9 +422,11 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
   const handleSave = () => {
     const input: UpdateTransactionInput = { kind }
     if (quantity.trim() !== '') input.quantity = parseFloat(quantity)
-    if (unitPrice.trim() !== '') input.unitPrice = parseFloat(unitPrice)
+    const price = parseMoneyInput(unitPrice)
+    if (price !== null) input.unitPrice = price
     if (priceCurrency.trim() !== '') input.priceCurrency = priceCurrency
-    if (fee.trim() !== '') input.fee = parseFloat(fee)
+    const feeValue = parseMoneyInput(fee)
+    if (feeValue !== null) input.fee = feeValue
     if (purchasedAt.trim() !== '') input.purchasedAt = dateInputToISO(purchasedAt)
     if (notes.trim() !== '') input.notes = notes
 
@@ -456,26 +466,40 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
             Precio unitario
           </label>
           <div className="flex gap-2">
-            <input
-              id={`unitPrice-${tx.id}`}
-              type="number"
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(e.target.value)}
-              className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-neutral-700 dark:bg-neutral-800"
-            />
+            <div className="min-w-0 flex-1">
+              <MoneyInput
+                id={`unitPrice-${tx.id}`}
+                currency={priceCurrency}
+                maxDecimals={8}
+                value={unitPrice}
+                onChange={setUnitPrice}
+                className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-neutral-700 dark:bg-neutral-800"
+              />
+            </div>
             <select
               value={priceCurrency}
               onChange={(e) => setPriceCurrency(e.target.value as PriceCurrency)}
               aria-label="Moneda del precio"
               className="rounded-lg border border-neutral-200 bg-neutral-50 px-2 text-sm dark:border-neutral-700 dark:bg-neutral-800"
             >
-              {PRICE_CURRENCIES.map((c) => (
+              {currencyOptions.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
           </div>
         </div>
-        <Input label="Comisión" value={fee} onChange={setFee} type="number" />
+        <div className="text-sm">
+          <label htmlFor={`fee-${tx.id}`} className="mb-1 block font-medium">
+            Comisión
+          </label>
+          <MoneyInput
+            id={`fee-${tx.id}`}
+            currency={priceCurrency}
+            value={fee}
+            onChange={setFee}
+            className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:border-neutral-700 dark:bg-neutral-900"
+          />
+        </div>
         <Input label={kind === 'buy' ? 'Fecha de compra' : 'Fecha de venta'} value={purchasedAt} onChange={setPurchasedAt} type="date" max={isoToDateInput(new Date().toISOString())} />
       </div>
       <Input label="Notas" value={notes} onChange={setNotes} multiline />

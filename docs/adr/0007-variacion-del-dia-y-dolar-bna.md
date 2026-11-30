@@ -155,3 +155,27 @@ Desde GF-021, todo lo que es **pesos ↔ otra moneda** usa el BNA:
 **Sin cambios:** CEDEARs y acciones `.BA` siguen convirtiendo con el CCL
 (ADR-0005), por la misma razón de siempre: es el dólar implícito en el precio de
 BYMA. Se sigue usando el punto medio entre compra y venta del BNA.
+
+## Adenda — 2026-11-30 (GF-022): rendimiento de las divisas en la moneda de pago
+
+Con el costo convertido al BNA **del día de compra**, comprar US$ 10.000 a
+$ 1.550 cuando el BNA estaba a ~$ 1.534 marcaba −1%: medía cuánto se pagó por
+encima del oficial ese día, no cuánto rindieron los pesos. En dólares, un dólar
+siempre vale un dólar; lo que le importa a quien compra divisas es si sus pesos
+ganaron o perdieron.
+
+Desde GF-022, el rendimiento de una divisa pagada con **otra moneda** se mide en
+la moneda de pago: el costo se convierte con el BNA **de hoy**, así
+`rendimiento = BNA hoy / precio pagado − 1` (con el ejemplo, $ 1.605 / $ 1.550
+→ +3,5%).
+
+- `resolveTxRates` expone `pnlRateFor` además de `rateFor`. Holdings,
+  portafolio, panel de admin y P&L realizado de Reportes usan `pnlRateFor`.
+- El **ledger** de Reportes sigue con `rateByTx` (tasa de la fecha): es el
+  registro de lo que valía cada operación en dólares ese día.
+- El resto de los activos no cambia: su costo sigue al tipo de cambio de la
+  fecha de compra.
+
+Además, una divisa ya no se puede pagar con ella misma (USD con USD). La API
+responde 422 `TX_SAME_CURRENCY` y los formularios web y mobile sacan esa opción
+del selector (`paymentCurrenciesFor` en `@grootfolio/shared`).

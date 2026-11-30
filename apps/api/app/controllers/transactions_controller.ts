@@ -19,7 +19,7 @@ import type { AssetType } from '@grootfolio/shared/types'
 import Asset from '#models/asset'
 import Transaction from '#models/transaction'
 import { createTransactionValidator, updateTransactionValidator } from '#validators/transaction'
-import { cedearMismatch, quoteCurrencyFor } from '#services/assets/cedear_rule'
+import { cedearMismatch, quoteCurrencyFor, sameCurrencyMismatch } from '#services/assets/cedear_rule'
 
 const PROVIDER_BY_TYPE: Record<AssetType, string> = {
   crypto: 'coingecko',
@@ -62,7 +62,9 @@ export default class TransactionsController {
     const symbol = payload.symbol.toUpperCase()
     const priceCurrency = (payload.priceCurrency ?? 'USD').toUpperCase()
 
-    const mismatch = cedearMismatch(symbol, payload.type, priceCurrency)
+    const mismatch =
+      cedearMismatch(symbol, payload.type, priceCurrency) ??
+      sameCurrencyMismatch(symbol, payload.type, priceCurrency)
     if (mismatch) return response.status(422).send(mismatch)
 
     const asset = await Asset.firstOrCreate(
@@ -119,11 +121,10 @@ export default class TransactionsController {
     // una accion de Nasdaq con el precio en pesos.
     if (payload.priceCurrency !== undefined) {
       await transaction.load('asset')
-      const mismatch = cedearMismatch(
-        transaction.asset.symbol,
-        transaction.asset.type,
-        payload.priceCurrency
-      )
+      const { symbol, type } = transaction.asset
+      const mismatch =
+        cedearMismatch(symbol, type, payload.priceCurrency) ??
+        sameCurrencyMismatch(symbol, type, payload.priceCurrency)
       if (mismatch) return response.status(422).send(mismatch)
     }
 
