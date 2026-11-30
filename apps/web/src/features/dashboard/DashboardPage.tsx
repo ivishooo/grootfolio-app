@@ -17,7 +17,16 @@ import { Link, useNavigate } from 'react-router-dom'
 import { usePortfolio } from '@/lib/queries'
 import { useAuth } from '@/auth/AuthProvider'
 import { useTheme } from '@/theme/ThemeProvider'
-import { formatCompactNumber, formatPctArrow, formatPercent, assetTypeLabel, assetTypeLabels } from '@grootfolio/shared'
+import {
+  assetTypeLabel,
+  assetTypeLabels,
+  formatCompactNumber,
+  formatCurrency,
+  formatPctArrow,
+  formatPercent,
+  formatSignedCurrency,
+  paidInView,
+} from '@grootfolio/shared'
 import type { AssetType, Holding } from '@grootfolio/shared'
 import { useMoney, signedMoney } from '@/lib/money'
 import { EmptyState, ErrorState } from '@/components/ui/States'
@@ -61,12 +70,17 @@ function HoldingRow({ h, total }: { h: Holding; total: number }) {
   const { theme } = useTheme()
   const c = assetColor(h.asset.type as AssetType)
   const share = total > 0 ? (h.value / total) * 100 : 0
-  const up = h.pnlPercent === null ? null : h.pnlPercent >= 0
+  // Pagado en pesos (GF-022): precio y ganancia en pesos; el valor sigue en USD
+  // para que la fila sume con el total de la cartera.
+  const paid = paidInView(h)
+  const priced = paid !== null && paid.currentPrice > 0 ? paid : null
+  const pct = priced ? priced.pnlPercent : h.pnlPercent
+  const up = h.currentPrice <= 0 || pct === null ? null : pct >= 0
   return (
     <button
       type="button"
       onClick={() => navigate(`/assets?open=${encodeURIComponent(h.assetId)}`)}
-      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-1 py-3 text-left text-[13.5px] transition-colors hover:bg-brand-tint md:grid-cols-[minmax(0,1.6fr)_90px_110px_minmax(0,1fr)_120px]"
+      className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-line px-1 py-3 text-left text-[13.5px] transition-colors hover:bg-brand-tint md:grid-cols-[minmax(0,1.6fr)_90px_110px_minmax(0,1fr)_170px]"
     >
       <span className="flex min-w-0 items-center gap-[11px]">
         <AssetAvatar asset={h.asset} size={34} />
@@ -83,7 +97,7 @@ function HoldingRow({ h, total }: { h: Holding; total: number }) {
           {assetTypeLabel[h.asset.type as AssetType] ?? h.asset.type}
         </span>
       </span>
-      <span className="hidden text-right tabular-nums text-ink-2 md:block">{h.currentPrice > 0 ? money.format(h.currentPrice) : '—'}</span>
+      <span className="hidden text-right tabular-nums text-ink-2 md:block">{h.currentPrice <= 0 ? '—' : priced ? formatCurrency(priced.currentPrice, priced.currency) : money.format(h.currentPrice)}</span>
       <span className="hidden items-center gap-2 md:flex">
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full" style={{ width: `${share}%`, background: c.accent }} />
@@ -93,7 +107,11 @@ function HoldingRow({ h, total }: { h: Holding; total: number }) {
       <span className="text-right tabular-nums">
         <span className="block font-semibold">{h.value > 0 ? money.format(h.value) : '—'}</span>
         <span className={`block text-[12px] font-semibold ${up === null ? 'text-ink-3' : up ? 'text-pos' : 'text-neg'}`}>
-          {up === null ? 'Sin cotización' : formatPctArrow(h.pnlPercent)}
+          {up === null
+            ? 'Sin cotización'
+            : priced
+              ? `${formatPctArrow(pct)} · ${formatSignedCurrency(priced.pnl, priced.currency)}`
+              : formatPctArrow(pct)}
         </span>
       </span>
     </button>

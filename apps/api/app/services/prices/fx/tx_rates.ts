@@ -22,6 +22,7 @@
  */
 import logger from '@adonisjs/core/services/logger'
 import type Transaction from '#models/transaction'
+import type { Holding } from '@grootfolio/shared/types'
 import { getRateToUsd, getRateToUsdAt, type FxOptions } from './fx_service.js'
 
 export interface TxRates {
@@ -111,4 +112,25 @@ export async function resolveTxRates(transactions: Transaction[]): Promise<TxRat
     rateFor(tx)
 
   return { rateByTx, approxByTx, rateFor, pnlRateFor }
+}
+
+/**
+ * `rateToUsd` de la moneda de pago de cada holding con vista nativa (GF-022),
+ * con la misma fuente con la que se valúa: BNA para las divisas (ADR-0007), la
+ * de `FX_ARS_SOURCE` para el resto (un CEDEAR se pasó a USD con esa, así que
+ * con la misma se recupera su precio en pesos).
+ */
+export async function resolveNativeRates(
+  holdings: Holding[]
+): Promise<(h: Holding) => number | null> {
+  const keyOf = (h: Holding) => `${h.native?.currency}#${h.asset.type === 'currency' ? 'bna' : 'default'}`
+  const rates = new Map<string, number | null>()
+  for (const h of holdings) {
+    if (!h.native) continue
+    const key = keyOf(h)
+    if (rates.has(key)) continue
+    const opts: FxOptions | undefined = h.asset.type === 'currency' ? { ars: 'bna' } : undefined
+    rates.set(key, await getRateToUsd(h.native.currency, opts))
+  }
+  return (h) => (h.native ? (rates.get(keyOf(h)) ?? null) : null)
 }

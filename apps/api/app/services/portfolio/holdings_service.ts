@@ -47,26 +47,36 @@ export function aggregateHoldings(
 
     let qty = 0
     let totalCost = 0
+    // Costo en la moneda de pago (GF-022): solo si todas las operaciones usan
+    // la misma moneda y no es USD. Con monedas mezcladas no hay una sola
+    // «moneda de pago» en la que mostrarlo.
+    const first = txs[0]?.priceCurrency ?? 'USD'
+    const nativeCurrency = first !== 'USD' && txs.every((t) => t.priceCurrency === first) ? first : null
+    let nativeCost = 0
     for (const tx of txs) {
       // Normalización a USD: unitPrice y fee están en tx.priceCurrency.
       const rate = tx.priceCurrency === 'USD' ? 1 : rateFor(tx)
       if (tx.kind === 'buy') {
         qty += tx.quantity
         totalCost += tx.quantity * tx.unitPrice * rate + tx.fee * rate
+        nativeCost += tx.quantity * tx.unitPrice + tx.fee
         continue
       }
       // sell: reduce qty y costo proporcional; el fee del sell no afecta avgPrice.
       if (qty <= 0) {
         qty = 0
         totalCost = 0
+        nativeCost = 0
         continue
       }
       const sellRatio = Math.min(tx.quantity / qty, 1)
       totalCost -= totalCost * sellRatio
+      nativeCost -= nativeCost * sellRatio
       qty -= tx.quantity
       if (qty <= 0) {
         qty = 0
         totalCost = 0
+        nativeCost = 0
       }
     }
 
@@ -88,6 +98,18 @@ export function aggregateHoldings(
       pnl: 0,
       pnlPercent: null,
       dayChangePercent: null,
+      // El precio de hoy lo completa aggregatePortfolio, que tiene las cotizaciones.
+      native: nativeCurrency
+        ? {
+            currency: nativeCurrency,
+            avgPrice: nativeCost / qty,
+            currentPrice: 0,
+            invested: nativeCost,
+            value: 0,
+            pnl: 0,
+            pnlPercent: null,
+          }
+        : null,
     })
   }
 

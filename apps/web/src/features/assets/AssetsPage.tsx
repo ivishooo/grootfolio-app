@@ -15,9 +15,11 @@ import {
   dateInputToISO,
   formatCurrency,
   formatDate,
+  formatSignedCurrency,
   formatPctArrow,
   formatQuantity,
   isoToDateInput,
+  paidInView,
   parseMoneyInput,
   paymentCurrenciesFor,
   toMoneyInput,
@@ -250,7 +252,17 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
   const c = assetColor(h.asset.type as AssetType)
   const share = total > 0 ? (h.value / total) * 100 : 0
   const sinCot = sinCotizacion(h)
-  const up = h.pnl >= 0
+  // Pagado en pesos (GF-022): precio, costo y resultado en la moneda de pago.
+  // El valor sigue en USD para que la fila sume con el total de la cartera.
+  const paid = paidInView(h)
+  const fmtPaid = (n: number) => (paid ? formatCurrency(n, paid.currency) : money.format(n))
+  const avgShown = paid ? paid.avgPrice : h.avgPrice
+  const priceShown = paid ? paid.currentPrice : h.currentPrice
+  const investedShown = paid ? paid.invested : h.avgPrice * h.quantity
+  const pnlShown = paid ? paid.pnl : h.pnl
+  const pctShown = paid ? paid.pnlPercent : h.pnlPercent
+  const signedShown = paid ? formatSignedCurrency(pnlShown, paid.currency) : signedMoney(money.format, pnlShown)
+  const up = pnlShown >= 0
   const pnlClass = sinCot ? 'text-ink-3' : up ? 'text-pos' : 'text-neg'
   const qty = `${formatQuantity(h.quantity)} ${h.asset.symbol}`
   const panelId = `activo-${h.assetId}`
@@ -283,7 +295,7 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
         </span>
         <span className="hidden text-right tabular-nums md:block">{formatQuantity(h.quantity)}</span>
         <span className="hidden text-right tabular-nums text-ink-2 md:block">
-          {money.format(h.avgPrice)} → {sinCot ? '—' : money.format(h.currentPrice)}
+          {fmtPaid(avgShown)} → {sinCot ? '—' : fmtPaid(priceShown)}
         </span>
         <span className="hidden items-center gap-2 md:flex">
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
@@ -297,15 +309,15 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
           <span className="mt-0.5 hidden md:block">
             <DayChip pct={sinCot ? null : h.dayChangePercent} size="sm" />
           </span>
-          <span className={`block text-[12.5px] font-semibold md:hidden ${pnlClass}`}>{sinCot ? 'Sin cotización' : formatPctArrow(h.pnlPercent)}</span>
+          <span className={`block text-[12.5px] font-semibold md:hidden ${pnlClass}`}>{sinCot ? 'Sin cotización' : formatPctArrow(pctShown)}</span>
         </span>
         <span className={`hidden text-right tabular-nums md:block ${pnlClass}`}>
           {sinCot ? (
             <span className="text-[12.5px] font-semibold">Sin cotización</span>
           ) : (
             <>
-              <span className="block font-semibold">{signedMoney(money.format, h.pnl)}</span>
-              <span className="block text-xs font-semibold">{formatPctArrow(h.pnlPercent)}</span>
+              <span className="block font-semibold">{signedShown}</span>
+              <span className="block text-xs font-semibold">{formatPctArrow(pctShown)}</span>
             </>
           )}
         </span>
@@ -316,10 +328,10 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
         <div id={panelId} className="space-y-3.5 px-3.5 pb-4 pt-1 md:px-[18px]">
           <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {[
-              ['Precio promedio', money.format(h.avgPrice)],
-              ['Precio hoy', sinCot ? '—' : money.format(h.currentPrice)],
-              ['Invertido', money.format(h.avgPrice * h.quantity)],
-              ['Resultado', sinCot ? 'Sin cotización' : `${signedMoney(money.format, h.pnl)}`],
+              ['Precio promedio', fmtPaid(avgShown)],
+              ['Precio hoy', sinCot ? '—' : fmtPaid(priceShown)],
+              ['Invertido', fmtPaid(investedShown)],
+              ['Resultado', sinCot ? 'Sin cotización' : `${signedShown} · ${formatPctArrow(pctShown)}`],
             ].map(([label, value], i) => (
               <div key={label} className="rounded-[10px] border border-line bg-surface px-3 py-2.5">
                 <p className="text-xs text-ink-3">{label}</p>
@@ -327,6 +339,13 @@ function HoldingRow({ holding: h, total, transactions, expanded, onToggle, onDel
               </div>
             ))}
           </div>
+
+          {paid && !sinCot && (
+            <p className="text-xs text-ink-3">
+              Lo pagaste en {paid.currency === 'ARS' ? 'pesos' : paid.currency}: precio y resultado en esa moneda
+              {h.asset.type === 'currency' ? ', al dólar BNA de hoy' : ''}. En el total de tu cartera cuenta como {money.format(h.value)}.
+            </p>
+          )}
 
           <div>
             <p className="mb-1.5 text-[13px] font-semibold">Operaciones · {transactions.length}</p>

@@ -15,7 +15,7 @@ import { aggregateHoldings } from '#services/portfolio/holdings_service'
 import { aggregatePortfolio } from '#services/portfolio/portfolio_service'
 import { computeMonthlyReturn } from '#services/portfolio/monthly_return'
 import { getPrices } from '#services/prices/price_service'
-import { resolveTxRates } from '#services/prices/fx/tx_rates'
+import { resolveNativeRates, resolveTxRates } from '#services/prices/fx/tx_rates'
 
 export default class PortfolioController {
   async summary({ currentUser, response }: HttpContext) {
@@ -37,7 +37,9 @@ export default class PortfolioController {
     }))
     const prices = assetRefs.length > 0 ? await getPrices(assetRefs) : {}
 
-    const portfolio = aggregatePortfolio(holdings, prices)
+    // Vista en la moneda de pago (GF-022): dólares o CEDEARs comprados con pesos.
+    const nativeRateFor = await resolveNativeRates(holdings)
+    const portfolio = aggregatePortfolio(holdings, prices, nativeRateFor)
     // Valor del portfolio mes a mes (GF-246; solo crypto en esta version).
     portfolio.monthlyReturn = await computeMonthlyReturn(transactions, prices)
 

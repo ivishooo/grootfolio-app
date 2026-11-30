@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { assetTypeLabel, dateInputToISO, formatCurrency, formatPctArrow, formatQuantity, isoToDateInput, parseMoneyInput, paymentCurrenciesFor, todayYmd, toMoneyInput, updateTransactionInputSchema } from '@grootfolio/shared'
+import { assetTypeLabel, dateInputToISO, formatCurrency, formatPctArrow, formatSignedCurrency, paidInView, formatQuantity, isoToDateInput, parseMoneyInput, paymentCurrenciesFor, todayYmd, toMoneyInput, updateTransactionInputSchema } from '@grootfolio/shared'
 import { MoneyField } from '@/components/ui/MoneyField'
 import { DateField } from '@/components/ui/DateField'
 import type { AssetType, Holding, PriceCurrency, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
@@ -243,7 +243,14 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   const share = total > 0 ? Math.round((h.value / total) * 100) : 0
   const sinCot = h.currentPrice <= 0
-  const pnlColor = sinCot ? theme.text.muted : h.pnl >= 0 ? theme.trend.pos : theme.trend.neg
+  // Pagado en pesos (GF-022): precio, costo y resultado en la moneda de pago.
+  // El valor sigue en USD para que sume con el total de la cartera.
+  const paid = paidInView(h)
+  const fmtPaid = (n: number) => (paid ? formatCurrency(n, paid.currency) : money.format(n))
+  const pnlShown = paid ? paid.pnl : h.pnl
+  const pctShown = paid ? paid.pnlPercent : h.pnlPercent
+  const signedShown = paid ? formatSignedCurrency(pnlShown, paid.currency) : signedMoney(money.format, pnlShown)
+  const pnlColor = sinCot ? theme.text.muted : pnlShown >= 0 ? theme.trend.pos : theme.trend.neg
   const cargar = (kind: 'buy' | 'sell') => navigation.navigate('AddAsset', { symbol: h.asset.symbol, kind })
 
   return (
@@ -268,7 +275,7 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: theme.text.primary, fontSize: 13.5, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{sinCot ? '—' : money.format(h.value)}</Text>
-          <Text style={{ color: pnlColor, fontSize: 12.5, fontWeight: '600' }}>{sinCot ? 'Sin cotización' : formatPctArrow(h.pnlPercent)}</Text>
+          <Text style={{ color: pnlColor, fontSize: 12.5, fontWeight: '600' }}>{sinCot ? 'Sin cotización' : paid ? `${formatPctArrow(pctShown)} · ${signedShown}` : formatPctArrow(pctShown)}</Text>
         </View>
         <Text style={{ color: theme.text.muted, fontSize: 12, width: 14, textAlign: 'center' }}>{expanded ? '▴' : '▾'}</Text>
       </TouchableOpacity>
@@ -277,10 +284,10 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
         <View style={{ paddingHorizontal: 14, paddingBottom: 16, paddingTop: 4, gap: 14 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {[
-              ['Precio promedio', money.format(h.avgPrice)],
-              ['Precio hoy', sinCot ? '—' : money.format(h.currentPrice)],
-              ['Invertido', money.format(h.avgPrice * h.quantity)],
-              ['Resultado', sinCot ? 'Sin cotización' : signedMoney(money.format, h.pnl)],
+              ['Precio promedio', fmtPaid(paid ? paid.avgPrice : h.avgPrice)],
+              ['Precio hoy', sinCot ? '—' : fmtPaid(paid ? paid.currentPrice : h.currentPrice)],
+              ['Invertido', fmtPaid(paid ? paid.invested : h.avgPrice * h.quantity)],
+              ['Resultado', sinCot ? 'Sin cotización' : `${signedShown} · ${formatPctArrow(pctShown)}`],
             ].map(([label, value], i) => (
               <View key={label} style={{ width: '48%', flexGrow: 1, borderRadius: 10, borderWidth: 1, borderColor: theme.border.default, backgroundColor: theme.background.surface, padding: 10 }}>
                 <Text style={{ color: theme.text.muted, fontSize: 12 }}>{label}</Text>
@@ -288,6 +295,13 @@ function HoldingRow({ holding: h, first, total, transactions, expanded, onToggle
               </View>
             ))}
           </View>
+
+          {paid && !sinCot ? (
+            <Text style={{ color: theme.text.muted, fontSize: 12 }}>
+              Lo pagaste en {paid.currency === 'ARS' ? 'pesos' : paid.currency}: precio y resultado en esa moneda
+              {h.asset.type === 'currency' ? ', al dólar BNA de hoy' : ''}. En el total de tu cartera cuenta como {money.format(h.value)}.
+            </Text>
+          ) : null}
 
           <View style={{ gap: 6 }}>
             <Text style={{ color: theme.text.primary, fontSize: 13, fontWeight: '600' }}>Operaciones · {transactions.length}</Text>

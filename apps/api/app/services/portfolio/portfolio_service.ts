@@ -30,9 +30,31 @@ import type { AssetType, Holding, PortfolioSummary } from '@grootfolio/shared/ty
 import type { PriceResult } from '#services/prices/price_service'
 import { portfolioDayChange } from '../prices/day_change.js'
 
+/**
+ * Completa la vista en moneda de pago (GF-022): el precio de hoy en USD se pasa
+ * a esa moneda con `rateToUsd` (la misma fuente con la que se valuó: BNA para
+ * divisas, la de siempre para un CEDEAR, así se recupera su precio en pesos).
+ */
+function withNative(h: Holding, currentPrice: number, rateToUsd: number | null): Holding['native'] {
+  if (!h.native) return null
+  if (currentPrice <= 0 || !rateToUsd || rateToUsd <= 0) {
+    return { ...h.native, currentPrice: 0, value: 0, pnl: 0, pnlPercent: null }
+  }
+  const nativePrice = currentPrice / rateToUsd
+  const value = nativePrice * h.quantity
+  const pnl = value - h.native.invested
+  const pnlPercent = h.native.invested > 0 ? (pnl / h.native.invested) * 100 : null
+  return { ...h.native, currentPrice: nativePrice, value, pnl, pnlPercent }
+}
+
+/**
+ * @param nativeRateFor `rateToUsd` de la moneda de pago de cada holding (ver
+ *   `resolveNativeRates`); sin él, la vista en moneda de pago queda sin precio.
+ */
 export function aggregatePortfolio(
   rawHoldings: Holding[],
-  prices: Record<string, PriceResult>
+  prices: Record<string, PriceResult>,
+  nativeRateFor: (h: Holding) => number | null = () => null
 ): PortfolioSummary {
   const holdings: Holding[] = rawHoldings.map((h) => {
     const priceInfo = prices[h.asset.symbol.toUpperCase()]
@@ -42,7 +64,15 @@ export function aggregatePortfolio(
     // Solo comparamos ambos en USD, sin re-convertir por moneda del activo.
     if (currentPrice <= 0) {
       // Sin cotizacion no se puede afirmar nada sobre la rentabilidad: null, no 0.
-      return { ...h, currentPrice: 0, value: 0, pnl: 0, pnlPercent: null, dayChangePercent: null }
+      return {
+        ...h,
+        currentPrice: 0,
+        value: 0,
+        pnl: 0,
+        pnlPercent: null,
+        dayChangePercent: null,
+        native: withNative(h, 0, null),
+      }
     }
     const invested = h.avgPrice * h.quantity
     const value = currentPrice * h.quantity
@@ -50,7 +80,8 @@ export function aggregatePortfolio(
     // Sin base de costo la division no tiene sentido (seria infinito, no cero).
     const pnlPercent = invested > 0 ? (pnl / invested) * 100 : null
     const dayChangePercent = priceInfo?.dayChangePct ?? null
-    return { ...h, currentPrice, value, pnl, pnlPercent, dayChangePercent }
+    const native = withNative(h, currentPrice, h.native ? nativeRateFor(h) : null)
+    return { ...h, currentPrice, value, pnl, pnlPercent, dayChangePercent, native }
   })
 
   const priced = holdings.filter((h) => h.currentPrice > 0)

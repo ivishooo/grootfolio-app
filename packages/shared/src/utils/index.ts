@@ -1,4 +1,4 @@
-import type { AssetType, ContentType } from '../types'
+import type { AssetType, ContentType, Holding, HoldingNative } from '../types'
 
 /**
  * Etiquetas de tipo de activo, fuente única (M-09). Dos formas según contexto,
@@ -345,3 +345,18 @@ export function formatPctArrow(value: number | null | undefined, fractionDigits 
 export * from './groot'
 export * from './calendar'
 export * from './money-input'
+
+/**
+ * Vista de la posición en la moneda con la que se pagó (GF-022), o `null` si se
+ * pagó en dólares o mezclando monedas. Las filas de Inicio y Activos la usan
+ * para mostrar precio y ganancia en pesos; el total de la cartera sigue en USD.
+ */
+export function paidInView(h: Pick<Holding, 'native'>): HoldingNative | null {
+  return h.native && h.native.currency !== 'USD' ? h.native : null
+}
+
+/** Importe con signo en una moneda: `+$ 550.000`, `−€ 12`. */
+export function formatSignedCurrency(value: number, currency: string): string {
+  const s = formatCurrency(Math.abs(value), currency)
+  return value > 0 ? `+${s}` : value < 0 ? `−${s}` : s
+}

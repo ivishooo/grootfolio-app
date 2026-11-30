@@ -179,3 +179,19 @@ la moneda de pago: el costo se convierte con el BNA **de hoy**, así
 Además, una divisa ya no se puede pagar con ella misma (USD con USD). La API
 responde 422 `TX_SAME_CURRENCY` y los formularios web y mobile sacan esa opción
 del selector (`paymentCurrenciesFor` en `@grootfolio/shared`).
+
+### Precio y ganancia en la moneda de pago (GF-022, segunda parte)
+
+El % ya daba bien, pero la fila seguía mostrando «US$ 1,00» y la ganancia en
+dólares, y se leía como que la posición no se movía. Ahora cada holding pagado
+entero en una misma moneda distinta del USD (dólares o CEDEARs comprados con
+pesos) trae `native`: costo promedio, precio de hoy, invertido, valor y
+resultado en esa moneda. El precio de hoy se obtiene del precio en USD con la
+misma tasa con la que se valuó (BNA para divisas, `FX_ARS_SOURCE` para un
+CEDEAR, así se recupera su precio en pesos de BYMA).
+
+Inicio y Activos (web y mobile) muestran precio y resultado en la moneda de
+pago; el **valor** de la fila y todos los totales siguen en USD, para que la
+cartera sume. Para un CEDEAR, el % en pesos incluye la devaluación: es lo que
+ganaron los pesos, no lo que ganó en dólares. Con monedas mezcladas no hay
+vista nativa y se muestra en USD como antes.
