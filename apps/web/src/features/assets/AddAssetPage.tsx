@@ -9,9 +9,10 @@
  */
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { DatePicker } from '@/components/ui/DatePicker'
 import { assetTypeLabel, createTransactionInputSchema, formatCurrency, formatQuantity, dateInputToISO, isoToDateInput } from '@grootfolio/shared'
 import type { AssetSearchResult, AssetType, Holding } from '@grootfolio/shared'
-import { useCreateTransaction, usePortfolio } from '@/lib/queries'
+import { useCreateTransaction, useFxRates, usePortfolio } from '@/lib/queries'
 import { useGroot } from '@/components/groot/GrootProvider'
 import { useToast } from '@/components/ui/ToastProvider'
 import { AssetAutocomplete } from '@/components/ui/AssetAutocomplete'
@@ -79,6 +80,7 @@ export function AddAssetPage() {
   const [params] = useSearchParams()
   const groot = useGroot()
   const { data: portfolio } = usePortfolio()
+  const { data: fxRates } = useFxRates()
   const [filterType, setFilterType] = useState<AssetType | undefined>(undefined)
   const [selected, setSelected] = useState<Selected | null>(null)
   const [kind, setKind] = useState<'buy' | 'sell'>(params.get('kind') === 'sell' ? 'sell' : 'buy')
@@ -199,7 +201,15 @@ export function AddAssetPage() {
   const ready = chosen && qty > 0 && price > 0
   const step = !chosen ? 1 : qty > 0 && price > 0 ? 4 : 3
   // Precio de hoy: solo lo sabemos si el activo ya está en el portafolio (en USD).
-  const todayPrice = holding && holding.currentPrice > 0 && cur === 'USD' ? holding.currentPrice : null
+  const holdingPrice = holding && holding.currentPrice > 0 && cur === 'USD' ? holding.currentPrice : null
+  // Divisas en pesos (GF-021): sugerimos el dólar BNA, el mismo con el que se
+  // valúan. `rates` trae unidades por USD (ARS por BNA, EUR por Frankfurter).
+  const sym0 = (selected?.symbol ?? form.symbol).trim().toUpperCase()
+  const arsPerUsd = fxRates?.rates?.ARS
+  const symPerUsd = sym0 === 'USD' ? 1 : fxRates?.rates?.[sym0]
+  const bnaPrice =
+    type === 'currency' && cur === 'ARS' && arsPerUsd && symPerUsd ? Math.round((arsPerUsd / symPerUsd) * 100) / 100 : null
+  const todayPrice = bnaPrice ?? holdingPrice
   const sellGain = kind === 'sell' && holding && cur === 'USD' && ready ? (price - holding.avgPrice) * qty - fee : null
   const sym = selected?.symbol ?? form.symbol.trim().toUpperCase()
 
@@ -227,7 +237,7 @@ export function AddAssetPage() {
                   <p className="truncate font-semibold">{selected.name}</p>
                   <p className="text-xs text-ink-2">
                     {selected.symbol} · {assetTypeLabel[selected.type]}
-                    {todayPrice !== null && ` · hoy ${formatCurrency(todayPrice, 'USD')}`}
+                    {holdingPrice !== null && ` · hoy ${formatCurrency(holdingPrice, 'USD')}`}
                   </p>
                 </div>
                 <button type="button" onClick={clearAsset} className="h-9 rounded-lg border border-ctl bg-surface px-3 text-[13px] font-semibold hover:bg-muted">
@@ -321,7 +331,7 @@ export function AddAssetPage() {
                       <span className="text-neg">{errors.priceCurrency}</span>
                     ) : todayPrice !== null ? (
                       <>
-                        Hoy cotiza {formatCurrency(todayPrice, 'USD')} ·{' '}
+                        {bnaPrice !== null ? `Hoy, al dólar BNA: ${formatCurrency(todayPrice, 'ARS')}` : `Hoy cotiza ${formatCurrency(todayPrice, 'USD')}`} ·{' '}
                         <button type="button" onClick={() => updateField('unitPrice', String(todayPrice))} className="font-semibold text-brand-ink hover:underline">
                           Usar este
                         </button>
@@ -348,7 +358,7 @@ export function AddAssetPage() {
                   </div>
                 </Field>
                 <Field label={kind === 'buy' ? 'Fecha de compra' : 'Fecha de venta'} htmlFor="f-date" help={errors.purchasedAt && <span className="text-neg">{errors.purchasedAt}</span>}>
-                  <input id="f-date" className={fieldCls} type="date" max={todayInput()} value={form.purchasedAt} onChange={(e) => updateField('purchasedAt', e.target.value)} />
+                  <DatePicker id="f-date" className={fieldCls} max={todayInput()} value={form.purchasedAt} onChange={(v) => updateField('purchasedAt', v)} aria-invalid={errors.purchasedAt ? true : undefined} />
                 </Field>
                 <Field label="Comisión" optional htmlFor="f-fee">
                   <input id="f-fee" className={fieldCls} type="number" inputMode="decimal" placeholder="0" value={form.fee} onChange={(e) => updateField('fee', e.target.value)} />

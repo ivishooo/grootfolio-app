@@ -5,6 +5,16 @@
 import type { DateTime } from 'luxon'
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 
+/**
+ * Tipos de notificación. `admin.password_reset` (GF-021) le llega a cada admin
+ * cuando un usuario pide blanquear la contraseña desde el login.
+ */
+export type NotificationType =
+  | 'content.published'
+  | 'profile.moderated'
+  | 'account.suspended'
+  | 'admin.password_reset'
+
 export default class Notification extends BaseModel {
   static table = 'notifications'
 
@@ -15,7 +25,7 @@ export default class Notification extends BaseModel {
   declare userId: string
 
   @column()
-  declare type: 'content.published' | 'profile.moderated' | 'account.suspended'
+  declare type: NotificationType
 
   @column()
   declare title: string

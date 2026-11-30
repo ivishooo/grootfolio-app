@@ -15,8 +15,28 @@ después iniciar sesión con ese correo y esa contraseña. La sesión se mantien
 abierta entre visitas y se renueva sola mientras seguís usando la aplicación,
 así que no tenés que estar logueándote todo el tiempo.
 
-En los campos de contraseña hay un ícono de ojo para mostrar u ocultar lo que
-escribiste, por si querés verificar antes de enviar.
+En todos los campos de contraseña —el ingreso, el registro, el cambio de
+contraseña y el panel de administración— hay un ícono de ojo para mostrar u
+ocultar lo que escribiste, por si querés verificar antes de enviar.
+
+## Si te olvidaste la contraseña
+
+En la pantalla de ingreso, debajo de la contraseña, tocá **«¿Olvidaste tu
+contraseña?»** y dejá tu correo. GrootFolio no manda correos todavía, así que el
+pedido les llega a los administradores como un aviso: uno de ellos te genera una
+**contraseña temporal** y te la hace llegar por un canal privado.
+
+Cuando entres con esa contraseña temporal, la aplicación te va a pedir que
+elijas una nueva antes de seguir. Por seguridad, la pantalla de «olvidé mi
+contraseña» responde lo mismo exista o no el correo, para no revelar quién
+tiene cuenta.
+
+## Cambiar tu contraseña
+
+Desde **Configuración › Seguridad** podés cambiarla cuando quieras: te pide la
+actual, la nueva (mínimo 8 caracteres) y que la repitas. Al cambiarla se
+cierran tus sesiones abiertas en otros dispositivos; en el que estás, seguís
+adentro.
 
 La misma cuenta funciona en la web y en la aplicación móvil: son dos superficies
 del mismo sistema, con los mismos datos.

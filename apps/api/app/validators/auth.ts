@@ -26,3 +26,18 @@ export const refreshValidator = vine.compile(
     refreshToken: vine.string().trim().minLength(1).maxLength(255),
   })
 )
+
+// Recuperación asistida (GF-021). Espejan forgotPasswordInputSchema y
+// changePasswordInputSchema de `packages/shared`.
+export const forgotPasswordValidator = vine.compile(
+  vine.object({
+    email: vine.string().trim().toLowerCase().email().maxLength(190),
+  })
+)
+
+export const changePasswordValidator = vine.compile(
+  vine.object({
+    currentPassword: vine.string().minLength(1).maxLength(255),
+    newPassword: vine.string().minLength(8).maxLength(255),
+  })
+)

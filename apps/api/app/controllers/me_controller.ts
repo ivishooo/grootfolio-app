@@ -10,6 +10,9 @@ import {
   saveUpload,
 } from '#services/content_storage'
 import { updateProfileValidator } from '#validators/content'
+import { changePasswordValidator } from '#validators/auth'
+import User from '#models/user'
+import { issueTokenPair, revokeAllForUser } from '#services/auth/token_service'
 
 /** Deriva la storage key de una avatarUrl pública (…/uploads/<key>). */
 function keyFromAvatarUrl(url: string | null): string | null {
@@ -27,6 +30,42 @@ export default class MeController {
     if (baseCurrency !== undefined) currentUser.baseCurrency = baseCurrency
     await currentUser.save()
     return response.status(200).send({ user: currentUser.serialize() })
+  }
+
+  /**
+   * PATCH /me/password (GF-021) — cambio de contraseña propio. Pide la actual
+   * también cuando es una temporal: así una sesión robada no alcanza para
+   * cambiarla. Corta las demás sesiones y devuelve un par de tokens nuevo para
+   * que el dispositivo que la cambió siga adentro.
+   */
+  async changePassword({ request, response, currentUser }: HttpContext) {
+    const { currentPassword, newPassword } = await request.validateUsing(changePasswordValidator)
+
+    const ok = await User.verifyPassword(currentPassword, currentUser.password)
+    if (!ok) {
+      return response.status(422).send({
+        code: 'AUTH_WRONG_PASSWORD',
+        message: 'La contraseña actual no es correcta.',
+        errors: [{ field: 'currentPassword', message: 'La contraseña actual no es correcta.' }],
+      })
+    }
+    if (currentPassword === newPassword) {
+      return response.status(422).send({
+        code: 'AUTH_SAME_PASSWORD',
+        message: 'Elegí una contraseña distinta de la actual.',
+        errors: [{ field: 'newPassword', message: 'Elegí una contraseña distinta de la actual.' }],
+      })
+    }
+
+    currentUser.password = newPassword // el modelo la hashea en beforeSave
+    currentUser.mustChangePassword = false
+    currentUser.passwordResetRequestedAt = null
+    await currentUser.save()
+
+    await revokeAllForUser(currentUser.id)
+    const { accessToken, refreshToken } = await issueTokenPair(currentUser)
+
+    return response.status(200).send({ user: currentUser.serialize(), accessToken, refreshToken })
   }
 
   /** POST /me/avatar — sube (y reemplaza) la foto de perfil. */

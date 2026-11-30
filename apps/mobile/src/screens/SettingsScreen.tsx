@@ -12,6 +12,7 @@ import { useDeleteAvatar, useUpdateProfile, useUploadAvatar } from '@/lib/querie
 import { useMoney } from '@/lib/money'
 import { useToast } from '@/components/ui/ToastProvider'
 import type { RootStackParamList } from '@/navigation/RootNavigator'
+import { ChangePasswordForm } from './ChangePasswordForm'
 
 
 function initials(name: string | null, email: string): string {
@@ -112,6 +113,43 @@ function ThemeSegmented() {
   )
 }
 
+/**
+ * Seguridad (GF-021): cambio de contraseña propio. Cerrado por defecto para no
+ * sumar tres campos a una pantalla que casi siempre se abre por otra cosa.
+ */
+function SecurityCard() {
+  const { theme } = useTheme()
+  const { toast } = useToast()
+  const [open, setOpen] = useState(false)
+  return (
+    <View style={[s.card, { backgroundColor: theme.background.surface, borderColor: theme.border.default }]}>
+      <Text style={[s.section, { color: theme.text.primary }]}>Seguridad</Text>
+      <View style={[s.row, { gap: 12 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={[s.label, { color: theme.text.primary }]}>Contraseña</Text>
+          <Text style={[s.hint, { color: theme.text.muted }]}>Al cambiarla se cierran tus otras sesiones.</Text>
+        </View>
+        <TouchableOpacity
+          testID="settings-cambiar-password"
+          onPress={() => setOpen((o) => !o)}
+          accessibilityRole="button"
+          style={[s.pill, { borderColor: theme.border.strong, minHeight: 40, justifyContent: 'center' }]}
+        >
+          <Text style={{ color: theme.text.primary, fontWeight: '600', fontSize: 13 }}>{open ? 'Cancelar' : 'Cambiar'}</Text>
+        </TouchableOpacity>
+      </View>
+      {open && (
+        <ChangePasswordForm
+          onDone={() => {
+            setOpen(false)
+            toast('Contraseña actualizada', 'success', { description: 'Cerramos tus otras sesiones.' })
+          }}
+        />
+      )}
+    </View>
+  )
+}
+
 export function SettingsScreen() {
   const { theme } = useTheme()
   const groot = useGroot()
@@ -177,6 +215,9 @@ export function SettingsScreen() {
           <Text style={[s.hint, { color: theme.text.muted }]}>
             {formatCurrency(1234)} se ve como {money.format(1234)}. Las operaciones se guardan en USD.
           </Text>
+          {money.currency === 'ARS' && (
+            <Text style={[s.hint, { color: theme.text.muted }]}>Los pesos se calculan con el dólar oficial del Banco Nación: US$ 1 = {formatCurrency(money.rate, 'ARS')}.</Text>
+          )}
           {money.isFallback && (
             <Text style={{ color: theme.warning.solid, fontSize: 12 }}>No pudimos obtener la cotización de {money.preferred}; por ahora se muestra en USD.</Text>
           )}
@@ -187,6 +228,8 @@ export function SettingsScreen() {
           <Text style={[s.hint, { color: theme.text.muted }]}>«Sistema» sigue la configuración del teléfono.</Text>
         </View>
       </View>
+
+      <SecurityCard />
 
       <View style={cardStyle}>
         <Text style={[s.section, { color: theme.text.primary }]}>Avisos</Text>

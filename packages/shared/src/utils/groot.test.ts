@@ -3,7 +3,7 @@
  * › Groot): si cambia un copy, el test lo marca a propósito.
  */
 import { describe, it, expect } from 'vitest'
-import { ANIMO, BAJA_FUERTE, CRIPTO_SUGERIDA, animoIndexFor, grootContenido, grootDayKey, type GrootDatos } from './groot'
+import { ANIMO, MIMOS, BAJA_FUERTE, CRIPTO_SUGERIDA, animoIndexFor, grootContenido, grootDayKey, type GrootDatos } from './groot'
 
 const base: GrootDatos = { totalValue: 'US$ 43.135', dayPct: 1.2, topUp: 'Bitcoin', topDown: 'Ethereum' }
 
@@ -42,6 +42,18 @@ describe('grootContenido · resumen', () => {
 })
 
 describe('grootContenido · demás modos', () => {
+  it('animo: los mimos pisan la frase solo en los toques justos (GF-021)', () => {
+    expect(grootContenido('animo', base, 0, 5).msg).toBe(MIMOS[5])
+    expect(grootContenido('animo', base, 0, 6).msg).toBe(ANIMO[0])
+    expect(grootContenido('resumen', base, 0, 5).msg).not.toBe(MIMOS[5])
+  })
+
+  it('animo: las frases son cortas y ninguna se repite', () => {
+    expect(ANIMO.length).toBeGreaterThanOrEqual(30)
+    expect(new Set(ANIMO).size).toBe(ANIMO.length)
+    for (const f of [...ANIMO, ...Object.values(MIMOS)]) expect(f.length).toBeLessThanOrEqual(90)
+  })
+
   it('animo rota por índice, también con índices fuera de rango', () => {
     expect(grootContenido('animo', base, 0).msg).toBe(ANIMO[0])
     expect(grootContenido('animo', base, ANIMO.length + 1).msg).toBe(ANIMO[1])

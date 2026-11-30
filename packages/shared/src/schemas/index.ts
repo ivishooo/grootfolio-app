@@ -18,6 +18,30 @@ export const registerInputSchema = loginInputSchema.extend({
     .optional(),
 })
 
+/** «Olvidé mi contraseña» (GF-021): solo el email; avisa a los admins. */
+export const forgotPasswordInputSchema = z.object({
+  email: z.string().trim().email('Ingresá un email válido'),
+})
+
+/**
+ * Cambio de contraseña propio (Configuración o primer ingreso con una temporal).
+ * `confirmPassword` vive solo en el cliente: la API recibe las otras dos.
+ */
+export const changePasswordInputSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Ingresá tu contraseña actual'),
+    newPassword: z.string().min(8, 'La contraseña nueva necesita al menos 8 caracteres'),
+    confirmPassword: z.string(),
+  })
+  .refine((v) => v.newPassword === v.confirmPassword, {
+    message: 'Las contraseñas no coinciden',
+    path: ['confirmPassword'],
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    message: 'Elegí una contraseña distinta de la actual',
+    path: ['newPassword'],
+  })
+
 // Mismo shape para /auth/refresh y /auth/logout: ambos reciben el refresh token.
 export const refreshInputSchema = z.object({
   refreshToken: z.string().min(1),

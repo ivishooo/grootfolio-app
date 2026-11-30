@@ -3,12 +3,16 @@
  * chips Todos/Activos/Suspendidos (rol y orden en «Más»), filas sin Valor ni «desde»,
  * lista de cards con acciones (action sheet), selección múltiple con barra
  * flotante, historial, y los sheets Suspender / Moderar. Sin tablas.
+ *
+ * GF-021: chip «Pidió contraseña» en la fila, filtro «Piden contraseña» (al que
+ * llega la notificación) y la acción «Generar contraseña temporal», que se
+ * muestra una sola vez con «Compartir» para pasársela al usuario.
  */
 import { useEffect, useState } from 'react'
-import { View, Text, TextInput, FlatList, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
+import { View, Text, TextInput, FlatList, TouchableOpacity, Alert, ActivityIndicator, Share } from 'react-native'
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import DateTimePicker from '@react-native-community/datetimepicker'
+import { addDaysYmd, dateInputToISO, todayYmd } from '@grootfolio/shared'
 import type { AdminUserRow, SuspendUserInput, UpdateUserInput, UserRole } from '@grootfolio/shared'
 import {
   useAdminUsers,
@@ -18,6 +22,7 @@ import {
   useCreateUser,
   useDeleteUserAvatar,
   useRenameUser,
+  useResetUserPassword,
   useSuspendUser,
   useUnsuspendUser,
   useUpdateUser,
@@ -29,9 +34,12 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { Screen } from '@/components/ui/Screen'
 import { UserAvatar } from '@/components/ui/UserAvatar'
 import { BottomSheet } from '@/components/ui/BottomSheet'
+import { PasswordInput } from '@/components/ui/PasswordInput'
+import { DateField } from '@/components/ui/DateField'
 
 const VIOLET = '#8B5CF6'
 const RED = '#DC2626'
+const AMBER = '#D97706'
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—'
@@ -55,13 +63,19 @@ export function AdminUsersScreen() {
   const [moderateTarget, setModerateTarget] = useState<AdminUserRow | null>(null)
   const [editTarget, setEditTarget] = useState<AdminUserRow | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [resetTarget, setResetTarget] = useState<AdminUserRow | null>(null)
+  const route = useRoute<RouteProp<RootStackParamList, 'AdminUsers'>>()
+  const [resetRequested, setResetRequested] = useState(!!route.params?.resetRequested)
+  useEffect(() => {
+    if (route.params?.resetRequested) setResetRequested(true)
+  }, [route.params?.resetRequested])
 
   useEffect(() => {
     const t = setTimeout(() => setSearch(searchInput), 300)
     return () => clearTimeout(t)
   }, [searchInput])
 
-  const { data } = useAdminUsers({ search, status, role, sort, perPage: 50 })
+  const { data } = useAdminUsers({ search, status, role, sort, resetRequested, perPage: 50 })
   const unsuspend = useUnsuspendUser()
   const bulkUnsuspend = useBulkUnsuspend()
   const rows = data?.data ?? []
@@ -75,6 +89,7 @@ export function AdminUsersScreen() {
       { text: 'Ver detalle', onPress: () => nav.navigate('AdminUserDetail', { id: u.id }) },
       { text: 'Editar', onPress: () => setEditTarget(u) },
       { text: 'Moderar perfil', onPress: () => setModerateTarget(u) },
+      { text: 'Generar contraseña temporal', onPress: () => setResetTarget(u) },
       u.status === 'suspended'
         ? { text: 'Reactivar', onPress: () => unsuspend.mutate(u.id, { onSuccess: () => toast('Suspensión levantada', 'success') }) }
         : { text: 'Suspender', style: 'destructive' as const, onPress: () => setSuspendTarget(u) },
@@ -121,11 +136,11 @@ export function AdminUsersScreen() {
                 ['active', 'Activos', stats?.active],
                 ['suspended', 'Suspendidos', stats?.suspended],
               ] as const).map(([value, label, count]) => {
-                const on = status === value
+                const on = status === value && !(resetRequested && value === undefined)
                 return (
                   <TouchableOpacity
                     key={label}
-                    onPress={() => setStatus(value)}
+                    onPress={() => { setStatus(value); if (value === undefined) setResetRequested(false) }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     style={{ height: 40, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, justifyContent: 'center', borderColor: on ? theme.text.primary : theme.border.default, backgroundColor: on ? theme.text.primary : theme.background.surface }}
@@ -138,6 +153,19 @@ export function AdminUsersScreen() {
                 )
               })}
             </View>
+            {(resetRequested || (stats?.resetRequests ?? 0) > 0) && (
+              <TouchableOpacity
+                testID="filtro-piden-contrasena"
+                onPress={() => setResetRequested((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: resetRequested }}
+                style={{ alignSelf: 'flex-start', height: 36, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, justifyContent: 'center', borderColor: resetRequested ? theme.text.primary : AMBER, backgroundColor: resetRequested ? theme.text.primary : 'rgba(217,119,6,0.1)' }}
+              >
+                <Text style={{ color: resetRequested ? theme.background.surface : AMBER, fontSize: 13, fontWeight: '700' }}>
+                  Piden contraseña <Text style={{ opacity: 0.7 }}>{stats?.resetRequests ?? 0}</Text>
+                </Text>
+              </TouchableOpacity>
+            )}
             {selectMode && <Text style={{ color: theme.text.secondary, fontSize: 12 }}>{selected.size} seleccionados · mantené presionada una fila. <Text onPress={() => { setSelectMode(false); setSelected(new Set()) }} style={{ color: theme.brand.ink, fontWeight: '700' }}>Cancelar</Text></Text>}
           </View>
         }
@@ -170,6 +198,14 @@ export function AdminUsersScreen() {
                   <Text style={{ color: theme.text.primary, fontWeight: '600', fontSize: 13.5, flexShrink: 1 }} numberOfLines={1}>{item.fullName || 'Sin nombre'}</Text>
                   {item.role === 'admin' && <Text style={{ color: VIOLET, backgroundColor: 'rgba(139,92,246,0.14)', fontSize: 10, fontWeight: '700', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden' }}>ADMIN</Text>}
                 </View>
+                {item.passwordResetRequestedAt ? (
+                  <Text
+                    onPress={() => setResetTarget(item)}
+                    style={{ alignSelf: 'flex-start', marginTop: 3, color: AMBER, backgroundColor: 'rgba(217,119,6,0.12)', fontSize: 10, fontWeight: '700', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, overflow: 'hidden' }}
+                  >
+                    PIDIÓ CONTRASEÑA
+                  </Text>
+                ) : null}
                 <Text style={{ color: theme.text.muted, fontSize: 12 }} numberOfLines={1}>{item.email}</Text>
               </View>
               <View style={{ alignItems: 'flex-end' }}>
@@ -210,6 +246,7 @@ export function AdminUsersScreen() {
       {moderateTarget && <ModerateSheet user={moderateTarget} onClose={() => setModerateTarget(null)} />}
       {createOpen && <CreateSheet onClose={() => setCreateOpen(false)} />}
       {editTarget && <EditSheet user={editTarget} onClose={() => setEditTarget(null)} />}
+      {resetTarget && <ResetPasswordSheet user={resetTarget} onClose={() => setResetTarget(null)} />}
     </Screen>
   )
 }
@@ -267,7 +304,7 @@ function CreateSheet({ onClose }: { onClose: () => void }) {
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Nombre visible</Text>
       <TextInput value={fullName} onChangeText={setFullName} maxLength={80} placeholder="Opcional" placeholderTextColor={theme.text.placeholder} style={field} />
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Contraseña inicial <Text style={{ color: RED }}>*</Text></Text>
-      <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Mínimo 8 caracteres" placeholderTextColor={theme.text.placeholder} style={field} />
+      <PasswordInput value={password} onChangeText={setPassword} placeholder="Mínimo 8 caracteres" style={field} />
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Rol</Text>
       <RolePicker value={role} onChange={setRole} />
       {error && <Text style={{ color: RED, fontSize: 13 }}>{error}</Text>}
@@ -323,7 +360,8 @@ function EditSheet({ user, onClose }: { user: AdminUserRow; onClose: () => void 
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Rol</Text>
       <RolePicker value={role} onChange={setRole} />
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Restablecer contraseña</Text>
-      <TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Dejar vacío para no cambiarla" placeholderTextColor={theme.text.placeholder} style={field} />
+      <PasswordInput value={password} onChangeText={setPassword} placeholder="Dejar vacío para no cambiarla" style={field} />
+      <Text style={{ color: theme.text.muted, fontSize: 12 }}>Al entrar, le vamos a pedir que la cambie. Si no querés elegirla vos, usá «Generar contraseña temporal».</Text>
       <TouchableOpacity onPress={() => setNotifyUser((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: notifyUser ? '#F97316' : theme.border.strong, backgroundColor: notifyUser ? '#F97316' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{notifyUser && <Text style={{ color: '#fff', fontSize: 12 }}>✓</Text>}</View>
         <Text style={{ color: theme.text.primary, fontSize: 14 }}>Notificar al usuario del cambio</Text>
@@ -360,6 +398,7 @@ function AuditFooter() {
   const actionLabel: Record<string, string> = {
     'user.create': 'creó a', 'user.update': 'editó a',
     'user.suspend': 'suspendió a', 'user.unsuspend': 'reactivó a', 'user.rename': 'renombró a',
+    'user.password_reset': 'blanqueó la contraseña de',
     'user.avatar_delete': 'eliminó la foto de', 'content.publish': 'publicó', 'content.delete': 'eliminó', 'content.section_create': 'creó la sección',
   }
   if (logs.length === 0) return null
@@ -383,14 +422,86 @@ const DURATIONS: Array<{ value: SuspendUserInput['duration']; label: string }> =
   { value: 'custom', label: 'Fecha exacta' }, { value: 'forever', label: 'Indefinida' },
 ]
 
+/**
+ * Blanqueo asistido (GF-021). Confirma, genera la temporal y la muestra UNA vez,
+ * seleccionable y con «Compartir» (hoja nativa: WhatsApp, Mensajes, copiar…).
+ */
+function ResetPasswordSheet({ user, onClose }: { user: AdminUserRow; onClose: () => void }) {
+  const { theme } = useTheme()
+  const reset = useResetUserPassword()
+  const [temporary, setTemporary] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const nombre = user.fullName?.split(' ')[0] || 'la persona'
+
+  const generate = () =>
+    reset.mutate(user.id, {
+      onSuccess: (r) => setTemporary(r.temporaryPassword),
+      onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo generar la contraseña.'),
+    })
+
+  const share = () =>
+    Share.share({ message: `Tu contraseña temporal de GrootFolio es: ${temporary}\nAl entrar te va a pedir que elijas una nueva.` }).catch(() => undefined)
+
+  const btn = { flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: 'center' as const, justifyContent: 'center' as const, flexDirection: 'row' as const, gap: 8 }
+
+  return (
+    <BottomSheet visible onClose={onClose} title="Contraseña temporal">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <UserAvatar user={user} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: theme.text.primary, fontWeight: '700' }} numberOfLines={1}>{user.fullName || 'Sin nombre'}</Text>
+          <Text style={{ color: theme.text.muted, fontSize: 12 }} numberOfLines={1}>{user.email}</Text>
+        </View>
+      </View>
+      {temporary ? (
+        <>
+          <Text style={{ color: theme.text.secondary, fontSize: 14 }}>Pasásela a {nombre} por un canal privado. Es la única vez que la vas a ver.</Text>
+          <View style={{ borderRadius: 12, borderWidth: 1, borderColor: theme.border.default, backgroundColor: theme.background.muted, paddingVertical: 14, paddingHorizontal: 12 }}>
+            <Text testID="temp-password" selectable style={{ color: theme.text.primary, fontSize: 18, fontWeight: '700', textAlign: 'center', letterSpacing: 0.5, fontFamily: 'Menlo' }}>{temporary}</Text>
+          </View>
+          <Text style={{ color: theme.text.muted, fontSize: 12.5 }}>Cerramos sus sesiones abiertas. Cuando entre con esta contraseña, la app le va a pedir que elija una nueva.</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity onPress={share} accessibilityRole="button" style={[btn, { borderWidth: 1, borderColor: theme.border.default }]}>
+              <Text style={{ color: theme.text.primary, fontWeight: '600' }}>Compartir</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" style={[btn, { backgroundColor: theme.brand.solid }]}>
+              <Text style={{ color: theme.text.onBrand, fontWeight: '700' }}>Listo</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : (
+        <>
+          {user.passwordResetRequestedAt ? (
+            <Text style={{ color: AMBER, backgroundColor: 'rgba(217,119,6,0.12)', borderRadius: 10, overflow: 'hidden', padding: 10, fontSize: 13, fontWeight: '600' }}>
+              Lo pidió desde «¿Olvidaste tu contraseña?».
+            </Text>
+          ) : null}
+          <Text style={{ color: theme.text.secondary, fontSize: 14 }}>
+            Vamos a reemplazar su contraseña por una temporal y cerrar sus sesiones. Al entrar, la va a tener que cambiar.
+          </Text>
+          {error && <Text style={{ color: RED, fontSize: 13 }}>{error}</Text>}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity onPress={onClose} disabled={reset.isPending} accessibilityRole="button" style={[btn, { borderWidth: 1, borderColor: theme.border.default }]}>
+              <Text style={{ color: theme.text.primary, fontWeight: '600' }}>Cancelar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="generar-temporal" onPress={generate} disabled={reset.isPending} accessibilityRole="button" style={[btn, { backgroundColor: theme.brand.solid, opacity: reset.isPending ? 0.7 : 1 }]}>
+              {reset.isPending && <ActivityIndicator size="small" color={theme.text.onBrand} />}
+              <Text style={{ color: theme.text.onBrand, fontWeight: '700' }}>Generar contraseña</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
+    </BottomSheet>
+  )
+}
+
 export function SuspendSheet({ target, selectedIds, onClose, onDone }: { target: AdminUserRow | 'bulk'; selectedIds: string[]; onClose: () => void; onDone: () => void }) {
   const { theme } = useTheme()
   const { toast } = useToast()
   const suspend = useSuspendUser()
   const bulk = useBulkSuspend()
   const [duration, setDuration] = useState<SuspendUserInput['duration']>('7d')
-  const [until, setUntil] = useState<Date>(new Date(Date.now() + 7 * 864e5))
-  const [showPicker, setShowPicker] = useState(false)
+  const [until, setUntil] = useState(addDaysYmd(todayYmd(), 7))
   const [reason, setReason] = useState('')
   const [notifyEmail, setNotifyEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -400,7 +511,7 @@ export function SuspendSheet({ target, selectedIds, onClose, onDone }: { target:
   const submit = () => {
     if (reason.trim().length < 5) { setError('El motivo es obligatorio: queda en el historial.'); return }
     setError(null)
-    const input: SuspendUserInput = { duration, until: duration === 'custom' ? until.toISOString() : undefined, reason: reason.trim(), notifyEmail }
+    const input: SuspendUserInput = { duration, until: duration === 'custom' ? dateInputToISO(until) : undefined, reason: reason.trim(), notifyEmail }
     const onSuccess = () => { toast('Cuenta(s) suspendida(s)', 'success'); onDone() }
     const onError = (e: unknown) => setError(e instanceof Error ? e.message : 'No se pudo suspender.')
     if (isBulk) bulk.mutate({ userIds: selectedIds, ...input }, { onSuccess, onError })
@@ -424,14 +535,7 @@ export function SuspendSheet({ target, selectedIds, onClose, onDone }: { target:
         ))}
       </View>
       {duration === 'custom' && (
-        <View>
-          <TouchableOpacity onPress={() => setShowPicker(true)} style={{ borderWidth: 1, borderColor: theme.border.default, borderRadius: 10, padding: 12 }}>
-            <Text style={{ color: theme.text.primary }}>{until.toLocaleDateString('es-AR')}</Text>
-          </TouchableOpacity>
-          {showPicker && (
-            <DateTimePicker value={until} mode="date" minimumDate={new Date(Date.now() + 864e5)} onChange={(_, d) => { setShowPicker(Platform.OS === 'ios'); if (d) setUntil(d) }} />
-          )}
-        </View>
+        <DateField label="Se reactiva el" value={until} onChange={setUntil} min={addDaysYmd(todayYmd(), 1)} />
       )}
       <Text style={{ color: theme.text.secondary, fontWeight: '600', fontSize: 13 }}>Motivo <Text style={{ color: RED }}>*</Text></Text>
       <TextInput

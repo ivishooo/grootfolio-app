@@ -5,7 +5,7 @@
  */
 import { DateTime } from 'luxon'
 import AdminAuditLog from '#models/admin_audit_log'
-import Notification from '#models/notification'
+import Notification, { type NotificationType } from '#models/notification'
 
 export type SuspensionDuration = '24h' | '7d' | '30d' | 'custom' | 'forever'
 
@@ -39,6 +39,7 @@ export type AuditAction =
   | 'user.unsuspend'
   | 'user.avatar_delete'
   | 'user.rename'
+  | 'user.password_reset'
   | 'content.publish'
   | 'content.delete'
   | 'content.section_create'
@@ -70,7 +71,7 @@ export async function writeAudit(entry: {
 
 export async function createNotification(
   userId: string,
-  type: 'content.published' | 'profile.moderated' | 'account.suspended',
+  type: NotificationType,
   title: string,
   body?: string | null,
   data?: Record<string, unknown> | null

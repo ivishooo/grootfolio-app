@@ -44,6 +44,8 @@ export interface AdminUsersFilters {
   status?: 'active' | 'suspended'
   role?: 'user' | 'admin'
   sort?: 'recent' | 'oldest' | 'name'
+  /** Solo los que pidieron blanquear la contraseña (GF-021). */
+  resetRequested?: boolean
   page?: number
   perPage?: number
 }
@@ -231,7 +233,10 @@ interface AdminUsersResponse {
 export function useAdminUsers(filters: AdminUsersFilters) {
   return useQuery({
     queryKey: queryKeys.adminUsers(filters),
-    queryFn: () => api.get<AdminUsersResponse>(`/admin/users${qs({ ...filters })}`),
+    queryFn: () =>
+      api.get<AdminUsersResponse>(
+        `/admin/users${qs({ ...filters, resetRequested: filters.resetRequested ? 'true' : undefined })}`,
+      ),
   })
 }
 
@@ -273,6 +278,23 @@ export function useUpdateUser() {
     mutationFn: ({ id, input }: { id: string; input: UpdateUserInput }) =>
       api.patch<{ user: User }>(`/admin/users/${id}`, input),
     onSuccess: invalidate,
+  })
+}
+
+/**
+ * Genera una contraseña temporal (GF-021). La respuesta trae la clave en claro:
+ * es la única vez que se ve, el admin se la pasa al usuario.
+ */
+export function useResetUserPassword() {
+  const invalidate = useAdminInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ user: User; temporaryPassword: string }>(`/admin/users/${id}/reset-password`),
+    onSuccess: () => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: queryKeys.notifications })
+    },
   })
 }
 

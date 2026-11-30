@@ -1,7 +1,6 @@
-import { useState } from 'react'
-import { View, Text, TextInput, TouchableOpacity, type KeyboardTypeOptions } from 'react-native'
+import { View, Text, TextInput, type KeyboardTypeOptions, type TextStyle } from 'react-native'
 import { useTheme } from '@/theme/ThemeProvider'
-import { EyeIcon, EyeOffIcon } from './icons'
+import { PasswordInput } from './PasswordInput'
 
 interface FormFieldProps {
   label: string
@@ -21,8 +20,21 @@ interface FormFieldProps {
 
 export function FormField({ label, value, onChange, error, placeholder, multiline, keyboard, secureTextEntry, testID, height, optional }: FormFieldProps) {
   const { theme } = useTheme()
-  // En campos password mostramos un toggle Ver/Ocultar; arranca oculto.
-  const [revealed, setRevealed] = useState(false)
+
+  const inputStyle: TextStyle = {
+    padding: 12,
+    borderRadius: 10,
+    // El relleno gris era lo que hundia el contraste del placeholder.
+    // Con fondo de superficie y borde visible el campo se sigue leyendo
+    // como campo, y el placeholder cumple AA.
+    backgroundColor: theme.background.surface,
+    color: theme.text.primary,
+    borderColor: error ? theme.danger.solid : theme.border.strong,
+    borderWidth: 1,
+    height: multiline ? 80 : height,
+    fontSize: height ? 15 : undefined,
+    textAlignVertical: multiline ? 'top' : undefined,
+  }
 
   return (
     <View style={{ gap: height ? 6 : 4 }}>
@@ -30,7 +42,10 @@ export function FormField({ label, value, onChange, error, placeholder, multilin
         {label}
         {optional ? <Text style={{ color: theme.text.muted, fontWeight: '400' }}> · opcional</Text> : null}
       </Text>
-      <View style={{ justifyContent: 'center' }}>
+      {secureTextEntry ? (
+        // Contraseña con el toggle Ver/Ocultar de toda la app (GF-021).
+        <PasswordInput testID={testID} placeholder={placeholder} value={value} onChangeText={onChange} style={inputStyle} />
+      ) : (
         <TextInput
           testID={testID}
           placeholder={placeholder}
@@ -38,37 +53,14 @@ export function FormField({ label, value, onChange, error, placeholder, multilin
           value={value}
           onChangeText={onChange}
           keyboardType={keyboard}
-          secureTextEntry={secureTextEntry && !revealed}
-          autoCapitalize={secureTextEntry ? 'none' : undefined}
+          // Emails: sin mayúscula inicial ni autocorrector («Olvido@…»).
+          autoCapitalize={keyboard === 'email-address' ? 'none' : undefined}
+          autoCorrect={keyboard === 'email-address' ? false : undefined}
+          autoComplete={keyboard === 'email-address' ? 'email' : undefined}
           multiline={multiline}
-          style={{
-            padding: 12,
-            paddingRight: secureTextEntry ? 46 : 12,
-            borderRadius: 10,
-            // El relleno gris era lo que hundia el contraste del placeholder.
-            // Con fondo de superficie y borde visible el campo se sigue leyendo
-            // como campo, y el placeholder cumple AA.
-            backgroundColor: theme.background.surface,
-            color: theme.text.primary,
-            borderColor: error ? theme.danger.solid : theme.border.strong,
-            borderWidth: 1,
-            height: multiline ? 80 : height,
-            fontSize: height ? 15 : undefined,
-            textAlignVertical: multiline ? 'top' : undefined,
-          }}
+          style={inputStyle}
         />
-        {secureTextEntry ? (
-          <TouchableOpacity
-            onPress={() => setRevealed((r) => !r)}
-            accessibilityRole="button"
-            accessibilityLabel={revealed ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-            hitSlop={8}
-            style={{ position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 4 }}
-          >
-            {revealed ? <EyeOffIcon color={theme.text.secondary} size={20} /> : <EyeIcon color={theme.text.secondary} size={20} />}
-          </TouchableOpacity>
-        ) : null}
-      </View>
+      )}
       {error ? <Text style={{ color: theme.danger.solid, fontSize: 12 }}>{error}</Text> : null}
     </View>
   )

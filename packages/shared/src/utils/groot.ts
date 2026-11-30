@@ -64,14 +64,68 @@ export const CRIPTO_SUGERIDA: Record<RiskProfileType, number> = {
   aggressive: ASIGNACION_SUGERIDA.aggressive.crypto,
 }
 
+/**
+ * Lo que dice Groot cuando lo tocan (modo «animo»). Rotan de a una por toque y
+ * cada día arranca en una distinta (`animoIndexFor`). Reglas para sumar frases:
+ * cortas (entran en la burbuja sin cortar), con humor de gato, y NUNCA una
+ * recomendación de compra o venta ni una predicción (ADR-0004).
+ */
 export const ANIMO = [
+  // Quién es
+  'Soy Groot, el gato de Iván. Ahora también un poco tuyo.',
+  'Me pusieron a cargo de tus inversiones. Bueno, de mirarlas conmigo.',
+  'Trabajo a cambio de siestas. Es un buen arreglo.',
+  'No tengo perfil conservador ni agresivo. Tengo perfil de gato.',
+  'Mi puesto oficial: supervisor de teclados. El de inversiones es un extra.',
+  // Paciencia
   'Acá estoy. Tranqui, que yo miro los números con vos.',
   'Mirar el portafolio cada cinco minutos no lo hace crecer. Lo probé.',
-  'Los gráficos que bajan me asustan un poco. Después se me pasa.',
-  'Diversificar es no dormir siempre en el mismo almohadón.',
-  'Si algo no lo sé, te lo digo. No invento.',
   'Invertir se parece a una siesta larga: paciencia y poco ruido.',
+  'El interés compuesto es como yo durmiendo: no parece que pase nada, pero pasa.',
+  'Los gatos caemos parados. Los mercados, a veces tardan un poco más.',
+  'Un día malo es un día, no una tendencia. Me lo repito cuando se cae el plato.',
+  'Si el gráfico baja, respiro hondo y me acomodo en el almohadón.',
+  // Diversificar y riesgo
+  'Diversificar es no dormir siempre en el mismo almohadón.',
+  'No pongas todas las croquetas en el mismo plato.',
+  'Más riesgo, más retorno posible. Como saltar a la heladera: a veces sale bien.',
+  'Lo que sube rápido también puede bajar rápido. Lo aprendí con la cortina.',
+  'Un buen portafolio es como una caja de cartón: simple, firme y con espacio.',
+  // Sobre él
+  'Los gráficos que bajan me asustan un poco. Después se me pasa.',
+  'Si algo no lo sé, te lo digo. No invento.',
+  'No te voy a decir qué comprar. Sí te voy a explicar qué es cada cosa.',
+  'Mi análisis técnico: si la línea va para arriba, ronroneo.',
+  'Si me preguntás por el dólar de mañana, te miro fijo y parpadeo lento.',
+  'Hoy no hay noticias. Para mí, eso es una buena noticia.',
+  'Ronroneo en pesos, en dólares y en euros. Soy multimoneda.',
+  // Para usar la app
+  '¿Compraste algo? Cargalo así lo vemos juntos.',
+  'Las ventas también se cargan. Si no, después las cuentas no me cierran.',
+  'En Reportes está lo que ganaste vendiendo. Lo que tenés, en Inicio.',
+  '¿Hiciste el test de perfil? Son seis preguntas, menos que mis vidas.',
+  'En Aprender hay material del equipo. Yo lo leí todo, arriba del teclado.',
+  'Si tenés una duda, tocá «Preguntarme algo». Respondo rápido, salvo en la siesta.',
+  // Cariño
+  'Gracias por pasar. Me gusta cuando venís.',
+  'Prrr. Eso significa «vas bien».',
+  'Un parpadeo lento: así dicen «te quiero» los gatos.',
+  'Si te sirvo de algo, dejame un 👍 en el chat. Si no, también avisame.',
+  'Ahorrar también es invertir: en tranquilidad.',
+  'Mañana sigo acá. Los gatos no nos vamos lejos.',
 ] as const
+
+/**
+ * Lo que dice cuando lo tocan muchas veces en la misma visita (`pets` cuenta
+ * los toques). Pisa a la frase de turno solo en esos números exactos.
+ */
+export const MIMOS: Readonly<Record<number, string>> = {
+  5: '¿Cinco veces? Me gusta. Seguí.',
+  10: 'Diez caricias. Esto ya es una relación.',
+  20: 'Veinte. ¿No tenías inversiones para mirar? Igual no pares.',
+  35: 'Me vas a gastar el pelo. Prrrrrrr.',
+  50: 'Cincuenta. Oficialmente sos mi persona favorita de hoy.',
+}
 
 const pct = (n: number) => `${Math.abs(n).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`
 
@@ -88,14 +142,14 @@ export function grootDayKey(date: Date): string {
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`
 }
 
-export function grootContenido(mode: GrootMode, d: GrootDatos, animoIdx = 0): GrootContenido {
+export function grootContenido(mode: GrootMode, d: GrootDatos, animoIdx = 0, pets = 0): GrootContenido {
   const chat: GrootAction = { id: 'chat', label: 'Preguntarme algo', kind: 'pri' }
   switch (mode) {
     case 'animo':
       return {
         label: 'te dice',
         mood: 'happy',
-        msg: ANIMO[((animoIdx % ANIMO.length) + ANIMO.length) % ANIMO.length]!,
+        msg: MIMOS[pets] ?? ANIMO[((animoIdx % ANIMO.length) + ANIMO.length) % ANIMO.length]!,
         sub: 'Tocame para otro ↻',
         actions: [{ id: 'mi-resumen', label: 'Mi resumen', kind: 'sec' }],
       }
