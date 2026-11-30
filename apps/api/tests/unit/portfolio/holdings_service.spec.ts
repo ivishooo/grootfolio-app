@@ -174,3 +174,30 @@ test('falla explicito si el asset no viene precargado', () => {
   const sinAsset = { ...tx({ symbol: 'AAPL', quantity: 1, unitPrice: 100 }), asset: undefined } as unknown as Transaction
   assert.throws(() => aggregateHoldings([sinAsset]), /asset debe estar precargado/)
 })
+
+test('costo en moneda de pago: compras en pesos guardan el promedio en pesos (GF-022)', () => {
+  const [h] = aggregateHoldings(
+    [
+      tx({ symbol: 'USD', type: 'currency', quantity: 100, unitPrice: 1500, priceCurrency: 'ARS', at: '2026-10-01' }),
+      tx({ symbol: 'USD', type: 'currency', quantity: 100, unitPrice: 1600, priceCurrency: 'ARS', at: '2026-11-01' }),
+      tx({ symbol: 'USD', type: 'currency', kind: 'sell', quantity: 50, unitPrice: 1650, priceCurrency: 'ARS', at: '2026-11-15' }),
+    ],
+    () => 1 / 1600
+  )
+  assert.equal(h!.native?.currency, 'ARS')
+  closeTo(h!.native!.avgPrice, 1550)
+  closeTo(h!.native!.invested, 150 * 1550)
+})
+
+test('sin vista nativa si se pagó en USD o mezclando monedas', () => {
+  const [usd] = aggregateHoldings([tx({ symbol: 'AAPL', quantity: 1, unitPrice: 200 })])
+  assert.equal(usd!.native, null)
+  const [mixed] = aggregateHoldings(
+    [
+      tx({ symbol: 'USD', type: 'currency', quantity: 10, unitPrice: 1500, priceCurrency: 'ARS', at: '2026-10-01' }),
+      tx({ symbol: 'USD', type: 'currency', quantity: 10, unitPrice: 0.9, priceCurrency: 'EUR', at: '2026-11-01' }),
+    ],
+    () => 1
+  )
+  assert.equal(mixed!.native, null)
+})

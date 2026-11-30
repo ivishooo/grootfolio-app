@@ -166,3 +166,36 @@ test('un activo sin cotizacion no aporta variacion aunque el precio traiga una',
   assert.equal(holdings[0]!.dayChangePercent, null)
   assert.equal(dayChangePercent, null)
 })
+
+test('vista en moneda de pago: dólares comprados con pesos muestran la ganancia en pesos (GF-022)', () => {
+  // US$ 10.000 a $ 1.550: costo en pesos $ 15.500.000. BNA hoy $ 1.605.
+  const h = {
+    ...holding('USD', 10_000, 15_500_000 / 1605 / 10_000),
+    native: {
+      currency: 'ARS',
+      avgPrice: 1550,
+      currentPrice: 0,
+      invested: 15_500_000,
+      value: 0,
+      pnl: 0,
+      pnlPercent: null,
+    },
+  }
+  const summary = aggregatePortfolio([h], { USD: price('USD', 1) }, () => 1 / 1605)
+  const n = summary.holdings[0]!.native!
+  assert.equal(Math.round(n.currentPrice), 1605)
+  assert.equal(Math.round(n.pnl), 550_000)
+  assert.equal(n.pnlPercent?.toFixed(2), '3.55')
+  // El total sigue en dólares.
+  assert.equal(summary.totalValue, 10_000)
+})
+
+test('sin tasa para la moneda de pago, la vista nativa queda sin precio (no 0%)', () => {
+  const h = {
+    ...holding('USD', 100, 1),
+    native: { currency: 'ARS', avgPrice: 1550, currentPrice: 0, invested: 155_000, value: 0, pnl: 0, pnlPercent: null },
+  }
+  const n = aggregatePortfolio([h], { USD: price('USD', 1) }).holdings[0]!.native!
+  assert.equal(n.currentPrice, 0)
+  assert.equal(n.pnlPercent, null)
+})

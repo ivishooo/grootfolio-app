@@ -13,7 +13,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useTheme } from '@/theme/ThemeProvider'
 import { useAuth } from '@/auth/AuthProvider'
 import { usePortfolio } from '@/lib/queries'
-import { formatCompactNumber, formatPctArrow, formatPercent, assetTypeLabels } from '@grootfolio/shared'
+import { formatCompactNumber, formatPctArrow, formatPercent, formatSignedCurrency, assetTypeLabels, paidInView } from '@grootfolio/shared'
 import type { AssetType, Holding } from '@grootfolio/shared'
 import type { RootStackParamList } from '@/navigation/RootNavigator'
 import { Screen } from '@/components/ui/Screen'
@@ -202,7 +202,11 @@ export function DashboardScreen() {
                 </View>
               ) : (
                 holdings.slice(0, 5).map((h) => {
-                  const up = h.pnlPercent === null ? null : h.pnlPercent >= 0
+                  // Pagado en pesos (GF-022): la ganancia se ve en pesos; el valor sigue en USD.
+                  const paid = paidInView(h)
+                  const priced = paid !== null && paid.currentPrice > 0 ? paid : null
+                  const pct = priced ? priced.pnlPercent : h.pnlPercent
+                  const up = h.currentPrice <= 0 || pct === null ? null : pct >= 0
                   return (
                     <TouchableOpacity
                       key={h.assetId}
@@ -220,7 +224,11 @@ export function DashboardScreen() {
                           {h.value > 0 ? money.format(h.value) : '—'}
                         </Text>
                         <Text style={{ color: up === null ? theme.text.muted : up ? theme.trend.pos : theme.trend.neg, fontSize: 12, fontWeight: '600' }}>
-                          {up === null ? 'Sin cotización' : formatPctArrow(h.pnlPercent)}
+                          {up === null
+                            ? 'Sin cotización'
+                            : priced
+                              ? `${formatPctArrow(pct)} · ${formatSignedCurrency(priced.pnl, priced.currency)}`
+                              : formatPctArrow(pct)}
                         </Text>
                       </View>
                     </TouchableOpacity>

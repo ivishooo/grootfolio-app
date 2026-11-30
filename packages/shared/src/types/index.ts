@@ -238,6 +238,27 @@ export interface Holding {
    * no la devolvio): no es lo mismo que "no se movio".
    */
   dayChangePercent: number | null
+  /**
+   * La posición vista en la moneda con la que se pagó (GF-022), cuando todas
+   * sus operaciones se hicieron en una misma moneda distinta del dólar: dólares
+   * o CEDEARs comprados con pesos. El total de la cartera sigue en USD, pero
+   * quien compró dólares a $ 1.550 quiere ver cuántos pesos ganó, no
+   * «US$ 1,00». `null`/ausente si se pagó en USD o mezclando monedas.
+   */
+  native?: HoldingNative | null
+}
+
+export interface HoldingNative {
+  /** Moneda de pago (ARS, EUR). */
+  currency: string
+  /** Costo promedio por unidad, en esa moneda (WAC, con comisiones). */
+  avgPrice: number
+  /** Precio de hoy por unidad en esa moneda (divisas: dólar BNA). 0 sin cotización. */
+  currentPrice: number
+  invested: number
+  value: number
+  pnl: number
+  pnlPercent: number | null
 }
 
 export interface PortfolioSummary {
