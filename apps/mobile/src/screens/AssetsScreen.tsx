@@ -10,7 +10,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native'
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { assetTypeLabel, formatCurrency, formatPctArrow, formatQuantity, updateTransactionInputSchema } from '@grootfolio/shared'
+import { assetTypeLabel, dateInputToISO, formatCurrency, formatPctArrow, formatQuantity, isoToDateInput, todayYmd, updateTransactionInputSchema } from '@grootfolio/shared'
+import { DateField } from '@/components/ui/DateField'
 import type { AssetType, Holding, Transaction, UpdateTransactionInput } from '@grootfolio/shared'
 import {
   useDeleteAssetPosition,
@@ -51,21 +52,6 @@ function isoToDdmmyyyy(iso: string): string {
   const dd = String(d.getUTCDate()).padStart(2, '0')
   const mm = String(d.getUTCMonth() + 1).padStart(2, '0')
   return `${dd}/${mm}/${d.getUTCFullYear()}`
-}
-
-function ddmmyyyyToIso(input: string): string {
-  const m = input.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
-  if (!m) return ''
-  const [day, month, year] = [Number(m[1]), Number(m[2]), Number(m[3])]
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return ''
-  }
-  return date.toISOString()
 }
 
 export function AssetsScreen() {
@@ -384,7 +370,7 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
   const [unitPrice, setUnitPrice] = useState(String(tx.unitPrice))
   const [priceCurrency, setPriceCurrency] = useState(tx.priceCurrency as PriceCurrency)
   const [fee, setFee] = useState(String(tx.fee))
-  const [purchasedAt, setPurchasedAt] = useState(isoToDdmmyyyy(tx.purchasedAt))
+  const [purchasedAt, setPurchasedAt] = useState(isoToDateInput(tx.purchasedAt))
   const [notes, setNotes] = useState(tx.notes ?? '')
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -395,14 +381,8 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
     if (priceCurrency.trim() !== '') input.priceCurrency = priceCurrency
     if (fee.trim() !== '') input.fee = parseFloat(fee)
     if (notes.trim() !== '') input.notes = notes
-    if (purchasedAt.trim() !== '') {
-      const iso = ddmmyyyyToIso(purchasedAt)
-      if (!iso) {
-        setFormError('Ingresá una fecha válida (dd/mm/yyyy).')
-        return
-      }
-      input.purchasedAt = iso
-    }
+    // Mediodía local (dateInputToISO): el UTC de medianoche guardaba el día anterior.
+    if (purchasedAt) input.purchasedAt = dateInputToISO(purchasedAt)
 
     const parsed = updateTransactionInputSchema.safeParse(input)
     if (!parsed.success) {
@@ -449,7 +429,7 @@ function TransactionEditForm({ tx, onClose }: { tx: Transaction; onClose: () => 
         </View>
       </View>
       <FormField label="Comisión" value={fee} onChange={setFee} keyboard="numeric" />
-      <FormField label="Fecha (dd/mm/yyyy)" value={purchasedAt} onChange={setPurchasedAt} />
+      <DateField label={tx.kind === 'sell' ? 'Fecha de venta' : 'Fecha de compra'} value={purchasedAt} onChange={setPurchasedAt} max={todayYmd()} />
       <FormField label="Notas" value={notes} onChange={setNotes} multiline />
 
       {formError ? <Text style={{ color: theme.danger.solid, fontSize: 12 }}>{formError}</Text> : null}

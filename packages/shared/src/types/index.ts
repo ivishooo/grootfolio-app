@@ -11,7 +11,12 @@ export type UserRole = 'user' | 'admin'
 export type UserStatus = 'active' | 'suspended'
 export type ContentType = 'doc' | 'video' | 'image' | 'link'
 export type ContentStatus = 'draft' | 'published'
-export type NotificationType = 'content.published' | 'profile.moderated' | 'account.suspended'
+export type NotificationType =
+  | 'content.published'
+  | 'profile.moderated'
+  | 'account.suspended'
+  /** A cada admin: un usuario pidió blanquear su contraseña (GF-021). */
+  | 'admin.password_reset'
 
 export interface User {
   id: string
@@ -25,6 +30,10 @@ export interface User {
   status: UserStatus
   suspendedUntil?: string | null
   suspendedReason?: string | null
+  /** Pidió blanquear la contraseña desde el login y todavía nadie lo atendió (GF-021). */
+  passwordResetRequestedAt?: string | null
+  /** La contraseña actual la puso un admin: la app pide cambiarla antes de seguir. */
+  mustChangePassword?: boolean
   createdAt: string
 }
 
@@ -39,6 +48,8 @@ export interface AdminUserStats {
   active: number
   suspended: number
   newLast30d: number
+  /** Pedidos de blanqueo de contraseña sin atender (GF-021). */
+  resetRequests?: number
 }
 
 export interface AuditLogEntry {

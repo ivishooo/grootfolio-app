@@ -25,6 +25,11 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>
   register: (email: string, password: string, fullName?: string) => Promise<void>
   logout: () => Promise<void>
+  /**
+   * Cambia la contraseña propia (GF-021). La API corta las otras sesiones y
+   * devuelve un par de tokens nuevo para este dispositivo.
+   */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   /** Actualiza el usuario en memoria (ej. tras editar perfil/avatar). */
   updateUser: (user: User) => void
 }
@@ -83,11 +88,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const data = await api.patch<AuthResponse>('/me/password', { currentPassword, newPassword })
+    await setTokens(data.accessToken, data.refreshToken)
+    setUser(data.user)
+  }, [])
+
   const updateUser = useCallback((next: User) => setUser(next), [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ isAuthenticated: user !== null, user, loading, login, register, logout, updateUser }),
-    [user, loading, login, register, logout, updateUser]
+    () => ({ isAuthenticated: user !== null, user, loading, login, register, logout, changePassword, updateUser }),
+    [user, loading, login, register, logout, changePassword, updateUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

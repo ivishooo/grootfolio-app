@@ -12,7 +12,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGroot } from '@/components/groot/GrootProvider'
 import { useTheme } from '@/theme/ThemeProvider'
-import { assetTypeLabel, createTransactionInputSchema, formatCurrency, formatQuantity, type AssetSearchResult, type CreateTransactionInput } from '@grootfolio/shared'
+import { assetTypeLabel, createTransactionInputSchema, dateInputToISO, formatCurrency, formatQuantity, todayYmd, type AssetSearchResult, type CreateTransactionInput } from '@grootfolio/shared'
+import { DateField } from '@/components/ui/DateField'
 import { useCreateTransaction, usePortfolio } from '@/lib/queries'
 import type { RootStackParamList } from '@/navigation/RootNavigator'
 import { Screen } from '@/components/ui/Screen'
@@ -24,30 +25,6 @@ import { assetColor } from '@/lib/asset-visual'
 
 type AssetType = CreateTransactionInput['type']
 
-function ddmmyyyyToIso(input: string): string {
-  const m = input.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
-  if (!m) return ''
-  const day = Number(m[1])
-  const month = Number(m[2])
-  const year = Number(m[3])
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return ''
-  }
-  return date.toISOString()
-}
-
-/** Hoy en dd/mm/yyyy, para el default del campo de fecha. */
-function todayDdmmyyyy(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`
-}
-
 const PRICE_CURRENCIES = ['USD', 'ARS', 'EUR'] as const
 const TYPE_ORDER: AssetType[] = ['crypto', 'stock', 'bond', 'currency']
 const TYPE_FORM: Record<AssetType, { label: string; symbolLabel: string; qtyLabel: string; priceLabel: string; showCurrency: boolean; help?: string }> = {
@@ -57,7 +34,7 @@ const TYPE_FORM: Record<AssetType, { label: string; symbolLabel: string; qtyLabe
   currency: { label: 'Divisas', symbolLabel: 'Moneda que compraste', qtyLabel: 'Cantidad comprada', priceLabel: 'Precio pagado por unidad', showCurrency: true, help: 'Ej: compraste 50 USD pagando 1450 ARS cada uno.' },
 }
 
-const emptyForm = () => ({ symbol: '', quantity: '', unitPrice: '', fee: '', priceCurrency: 'USD', purchasedAt: todayDdmmyyyy(), notes: '' })
+const emptyForm = () => ({ symbol: '', quantity: '', unitPrice: '', fee: '', priceCurrency: 'USD', purchasedAt: todayYmd(), notes: '' })
 
 type Selected = { symbol: string; name: string; type: AssetType; currency: string }
 
@@ -135,7 +112,8 @@ export function AddAssetScreen() {
       unitPrice: parseFloat(form.unitPrice) || 0,
       fee: form.fee ? parseFloat(form.fee) : 0,
       priceCurrency: form.priceCurrency,
-      purchasedAt: ddmmyyyyToIso(form.purchasedAt),
+      // Mediodía local: el UTC de medianoche guardaba el día anterior.
+      purchasedAt: form.purchasedAt ? dateInputToISO(form.purchasedAt) : '',
       notes: form.notes || undefined,
     }
     const result = createTransactionInputSchema.safeParse(parsed)
@@ -144,7 +122,7 @@ export function AddAssetScreen() {
       const mapped = Object.fromEntries(
         Object.entries(fieldErrors).map(([k, v]) => [k, v?.[0] ?? '']),
       )
-      if (mapped.purchasedAt) mapped.purchasedAt = 'Ingresá una fecha válida (dd/mm/yyyy).'
+      if (mapped.purchasedAt) mapped.purchasedAt = 'Elegí la fecha de la operación.'
       setErrors(mapped)
       return
     }
@@ -339,7 +317,7 @@ export function AddAssetScreen() {
                     </Text>
                   )}
                 </View>
-                <FormField label={kind === 'buy' ? 'Fecha de compra (dd/mm/aaaa)' : 'Fecha de venta (dd/mm/aaaa)'} placeholder="15/05/2026" value={form.purchasedAt} error={errors.purchasedAt} onChange={(v) => updateField('purchasedAt', v)} />
+                <DateField testID="add-fecha" label={kind === 'buy' ? 'Fecha de compra' : 'Fecha de venta'} value={form.purchasedAt} error={errors.purchasedAt} max={todayYmd()} onChange={(v) => updateField('purchasedAt', v)} />
                 <FormField label="Comisión · opcional" placeholder="0" value={form.fee} keyboard="decimal-pad" onChange={(v) => updateField('fee', v)} />
                 {showNotes ? (
                   <FormField label="Nota · opcional" value={form.notes} multiline onChange={(v) => updateField('notes', v)} />

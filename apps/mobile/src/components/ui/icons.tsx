@@ -167,3 +167,26 @@ export function ChatIcon({ color, size = 20 }: IconProps) {
     </Svg>
   )
 }
+
+/** Calendario (selector de fechas, GF-021). */
+export function CalendarIcon({ color, size = 20 }: IconProps) {
+  const s = line(color)
+  return (
+    <Base size={size}>
+      <Rect x="3.5" y="5" width="17" height="15.5" rx="3" {...s} />
+      <Path d="M3.5 10h17M8 3v4M16 3v4" {...s} />
+      <Circle cx="12" cy="15" r="1.3" fill={color} />
+    </Base>
+  )
+}
+
+/** Chevron para navegar meses: 'left' | 'right'. */
+export function ChevronIcon({ color, size = 20, dir = 'right' }: IconProps & { dir?: 'left' | 'right' | 'down' }) {
+  const s = { ...line(color), strokeWidth: 2.2 }
+  const d = dir === 'left' ? 'M15 6l-6 6 6 6' : dir === 'right' ? 'M9 6l6 6-6 6' : 'M6 9l6 6 6-6'
+  return (
+    <Base size={size}>
+      <Path d={d} {...s} />
+    </Base>
+  )
+}

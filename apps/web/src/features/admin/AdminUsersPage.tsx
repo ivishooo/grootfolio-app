@@ -3,9 +3,14 @@
  * estado, filas con «⋯» (Valor y «desde» solo en web), acciones masivas,
  * selección múltiple, historial de acciones y los modales Suspender / Moderar /
  * Detalle. Solo accesible para admins (RequireAdmin).
+ *
+ * GF-021: los pedidos de «olvidé mi contraseña» se ven como chip «Pidió
+ * contraseña» en la fila, con un filtro propio (al que llega la notificación) y
+ * la acción «Generar contraseña temporal».
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { formatCurrency } from '@grootfolio/shared'
+import { useSearchParams } from 'react-router-dom'
+import { addDaysYmd, dateInputToISO, formatCurrency, todayYmd } from '@grootfolio/shared'
 import type { AdminUserRow, SuspendUserInput, UpdateUserInput, UserRole } from '@grootfolio/shared'
 import {
   useAdminUsers,
@@ -16,6 +21,7 @@ import {
   useCreateUser,
   useDeleteUserAvatar,
   useRenameUser,
+  useResetUserPassword,
   useSuspendUser,
   useUnsuspendUser,
   useUpdateUser,
@@ -25,6 +31,9 @@ import { useToast } from '@/components/ui/ToastProvider'
 import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/States'
 import { useOnClickOutside } from '@/lib/useOnClickOutside'
+import { PasswordInput } from '@/components/ui/PasswordInput'
+import { relativeTime } from '@/features/notifications/notif-meta'
+import { DatePicker } from '@/components/ui/DatePicker'
 
 // Violeta de identidad del rol admin (SPEC: #7C3AED sobre rgba(139,92,246,.14)).
 const VIOLET = '#7C3AED'
@@ -97,6 +106,14 @@ export function AdminUsersPage() {
   const [editTarget, setEditTarget] = useState<AdminUserRow | null>(null)
   const [creating, setCreating] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [resetTarget, setResetTarget] = useState<AdminUserRow | null>(null)
+  // La notificación de un pedido de blanqueo trae ?resetRequested=true.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const resetRequested = searchParams.get('resetRequested') === 'true'
+  const setResetRequested = (on: boolean) => {
+    setPage(1)
+    setSearchParams(on ? { resetRequested: 'true' } : {}, { replace: true })
+  }
 
   // Debounce del buscador (300ms).
   useEffect(() => {
@@ -104,7 +121,7 @@ export function AdminUsersPage() {
     return () => clearTimeout(t)
   }, [searchInput])
 
-  const filters: AdminUsersFilters = { search, status, role, sort, page, perPage: 20 }
+  const filters: AdminUsersFilters = { search, status, role, sort, resetRequested, page, perPage: 20 }
   const { data, isLoading } = useAdminUsers(filters)
   const unsuspend = useUnsuspendUser()
   const bulkUnsuspend = useBulkUnsuspend()
@@ -183,13 +200,13 @@ export function AdminUsersPage() {
           />
         </div>
         {STATUS_CHIPS.map((c) => {
-          const on = status === c.value
+          const on = status === c.value && !(resetRequested && c.value === undefined)
           return (
             <button
               key={c.label}
               type="button"
               aria-pressed={on}
-              onClick={() => { setStatus(c.value); setPage(1) }}
+              onClick={() => { setStatus(c.value); setPage(1); if (c.value === undefined && resetRequested) setResetRequested(false) }}
               className={`h-10 rounded-[10px] border px-3 text-[13px] font-semibold ${on ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink hover:bg-muted'}`}
             >
               {c.label}
@@ -197,6 +214,18 @@ export function AdminUsersPage() {
             </button>
           )
         })}
+        {(resetRequested || (stats?.resetRequests ?? 0) > 0) && (
+          <button
+            type="button"
+            aria-pressed={resetRequested}
+            onClick={() => setResetRequested(!resetRequested)}
+            className={`h-10 rounded-[10px] border px-3 text-[13px] font-semibold ${resetRequested ? 'border-ink bg-ink text-surface' : 'border-line bg-surface hover:bg-muted'}`}
+            style={resetRequested ? undefined : { color: AMBER }}
+          >
+            Piden contraseña
+            <span className="ml-1.5 opacity-60">{stats?.resetRequests ?? 0}</span>
+          </button>
+        )}
         <select aria-label="Rol" className={inputCls} value={role ?? ''} onChange={(e) => { setRole((e.target.value || undefined) as AdminUsersFilters['role']); setPage(1) }}>
           <option value="">Rol: todos</option>
           <option value="user">Usuarios</option>
@@ -248,6 +277,17 @@ export function AdminUsersPage() {
                   {u.role === 'admin' && (
                     <span className="rounded-md px-1.5 py-px text-[10.5px] font-bold uppercase" style={{ color: VIOLET, background: 'rgba(139,92,246,0.14)' }}>Admin</span>
                   )}
+                  {u.passwordResetRequestedAt && (
+                    <button
+                      type="button"
+                      onClick={() => setResetTarget(u)}
+                      title={`Lo pidió ${relativeTime(u.passwordResetRequestedAt)}`}
+                      className="shrink-0 rounded-md px-1.5 py-px text-[10.5px] font-bold uppercase hover:underline"
+                      style={{ color: AMBER, background: 'rgba(217,119,6,0.12)' }}
+                    >
+                      Pidió contraseña
+                    </button>
+                  )}
                 </div>
                 <div className="truncate text-xs text-ink-3">{u.email}</div>
               </div>
@@ -261,6 +301,7 @@ export function AdminUsersPage() {
                 onModerate={() => setModerateTarget(u)}
                 onSuspend={() => setSuspendTarget(u)}
                 onReactivate={() => handleReactivate(u)}
+                onResetPassword={() => setResetTarget(u)}
               />
             </div>
           ))
@@ -289,6 +330,7 @@ export function AdminUsersPage() {
       {creating && <CreateUserModal onClose={() => setCreating(false)} />}
       {editTarget && <EditUserModal user={editTarget} onClose={() => setEditTarget(null)} />}
       {detailId && <DetailModal id={detailId} onClose={() => setDetailId(null)} />}
+      {resetTarget && <ResetPasswordModal user={resetTarget} onClose={() => setResetTarget(null)} />}
     </div>
   )
 }
@@ -347,7 +389,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
       <p className="mb-1.5 mt-4 text-sm font-medium">Nombre visible</p>
       <input className={`${inputCls} w-full`} maxLength={80} value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Opcional" />
       <p className="mb-1.5 mt-4 text-sm font-medium">Contraseña inicial <span style={{ color: RED }}>*</span></p>
-      <input type="password" className={`${inputCls} w-full`} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" />
+      <PasswordInput className={`${inputCls} w-full`} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" />
       <p className="mb-1.5 mt-4 text-sm font-medium">Rol</p>
       <RolePicker value={role} onChange={setRole} />
       {error && <p className="mt-3 text-sm font-medium text-danger-500">{error}</p>}
@@ -403,7 +445,8 @@ function EditUserModal({ user, onClose }: { user: AdminUserRow; onClose: () => v
       <p className="mb-1.5 mt-4 text-sm font-medium">Rol</p>
       <RolePicker value={role} onChange={setRole} />
       <p className="mb-1.5 mt-4 text-sm font-medium">Restablecer contraseña</p>
-      <input type="password" className={`${inputCls} w-full`} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Dejar vacío para no cambiarla" />
+      <PasswordInput className={`${inputCls} w-full`} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Dejar vacío para no cambiarla" />
+      <p className="mt-1.5 text-xs text-ink-3">Al entrar, le vamos a pedir que la cambie por una propia. Si no querés elegirla vos, usá «Generar contraseña temporal».</p>
       <label className="mt-4 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={notifyUser} onChange={(e) => setNotifyUser(e.target.checked)} />
         Notificar al usuario del cambio
@@ -439,6 +482,7 @@ function RowMenu({
   onModerate,
   onSuspend,
   onReactivate,
+  onResetPassword,
 }: {
   user: AdminUserRow
   onDetail: () => void
@@ -446,6 +490,7 @@ function RowMenu({
   onModerate: () => void
   onSuspend: () => void
   onReactivate: () => void
+  onResetPassword: () => void
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -467,10 +512,11 @@ function RowMenu({
         ⋯
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-10 z-30 w-44 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-[0_10px_25px_rgba(15,23,42,.12)]">
+        <div role="menu" className="absolute right-0 top-10 z-30 w-56 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-[0_10px_25px_rgba(15,23,42,.12)]">
           <button role="menuitem" type="button" className={item} onClick={run(onDetail)}>Detalle</button>
           <button role="menuitem" type="button" className={item} onClick={run(onEdit)}>Editar</button>
           <button role="menuitem" type="button" className={item} onClick={run(onModerate)}>Moderar perfil</button>
+          <button role="menuitem" type="button" className={item} onClick={run(onResetPassword)}>Generar contraseña temporal</button>
           {suspended ? (
             <button role="menuitem" type="button" className={`${item} text-pos`} onClick={run(onReactivate)}>Reactivar</button>
           ) : (
@@ -483,6 +529,73 @@ function RowMenu({
 }
 
 // ---------- Modales ----------
+
+/**
+ * Blanqueo asistido (GF-021). Primero confirma; después muestra la contraseña
+ * temporal UNA sola vez, con «Copiar», para que el admin se la pase al usuario.
+ */
+function ResetPasswordModal({ user, onClose }: { user: AdminUserRow; onClose: () => void }) {
+  const { toast } = useToast()
+  const reset = useResetUserPassword()
+  const [temporary, setTemporary] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const generate = () =>
+    reset.mutate(user.id, {
+      onSuccess: (r) => setTemporary(r.temporaryPassword),
+      onError: (e) => setError(e instanceof Error ? e.message : 'No se pudo generar la contraseña.'),
+    })
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(temporary ?? '')
+      toast('Contraseña copiada', 'success')
+    } catch {
+      toast('No se pudo copiar. Seleccionala y copiala a mano.', 'error')
+    }
+  }
+
+  return (
+    <ModalShell title="Contraseña temporal" icon="•••" iconColor={AMBER} onClose={onClose}>
+      <div className="mb-4 flex items-center gap-2.5">
+        <UserAvatar user={user} size={40} />
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{user.fullName || 'Sin nombre'}</div>
+          <div className="truncate text-xs text-ink-3">{user.email}</div>
+        </div>
+      </div>
+      {temporary ? (
+        <>
+          <p className="mb-2 text-sm text-ink-2">Pasásela a {user.fullName?.split(' ')[0] || 'la persona'} por un canal privado. Es la única vez que la vas a ver.</p>
+          <div className="flex items-center gap-2 rounded-[10px] border border-line bg-muted px-3 py-2.5">
+            <code data-testid="temp-password" className="min-w-0 flex-1 select-all break-all font-mono text-[15px] font-semibold tracking-wide">{temporary}</code>
+            <Button size="sm" variant="secondary" onClick={copy}>Copiar</Button>
+          </div>
+          <p className="mt-3 text-[12.5px] text-ink-3">Cerramos sus sesiones abiertas. Cuando entre con esta contraseña, la app le va a pedir que elija una nueva.</p>
+          <div className="mt-5 flex justify-end">
+            <Button onClick={onClose}>Listo</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          {user.passwordResetRequestedAt && (
+            <p className="mb-3 rounded-lg px-3 py-2 text-[13px] font-medium" style={{ background: 'rgba(217,119,6,0.12)', color: AMBER }}>
+              Lo pidió {relativeTime(user.passwordResetRequestedAt)} desde «¿Olvidaste tu contraseña?».
+            </p>
+          )}
+          <p className="text-sm text-ink-2">
+            Vamos a reemplazar su contraseña por una temporal y cerrar sus sesiones. Al entrar, la va a tener que cambiar.
+          </p>
+          {error && <p className="mt-3 text-sm font-medium text-danger-500">{error}</p>}
+          <div className="mt-5 flex justify-end gap-3">
+            <Button variant="secondary" onClick={onClose} disabled={reset.isPending}>Cancelar</Button>
+            <Button onClick={generate} disabled={reset.isPending}>{reset.isPending ? 'Generando…' : 'Generar contraseña'}</Button>
+          </div>
+        </>
+      )}
+    </ModalShell>
+  )
+}
 
 const DURATIONS: Array<{ value: SuspendUserInput['duration']; label: string }> = [
   { value: '24h', label: '24 horas' },
@@ -524,7 +637,7 @@ function SuspendModal({ target, selectedIds, onClose, onDone }: { target: AdminU
     setError(null)
     const input: SuspendUserInput = {
       duration,
-      until: duration === 'custom' ? new Date(until).toISOString() : undefined,
+      until: duration === 'custom' ? dateInputToISO(until) : undefined,
       reason: reason.trim(),
       notifyEmail,
     }
@@ -553,7 +666,9 @@ function SuspendModal({ target, selectedIds, onClose, onDone }: { target: AdminU
         ))}
       </div>
       {duration === 'custom' && (
-        <input type="date" className={`${inputCls} mt-3 w-full`} value={until} onChange={(e) => setUntil(e.target.value)} />
+        <div className="mt-3">
+          <DatePicker className={`${inputCls} w-full`} aria-label="Reactivar el" min={addDaysYmd(todayYmd(), 1)} value={until} onChange={setUntil} placeholder="Elegí cuándo se reactiva" />
+        </div>
       )}
       <p className="mb-1.5 mt-4 text-sm font-medium">Motivo <span style={{ color: RED }}>*</span></p>
       <textarea className={`w-full rounded-lg border bg-neutral-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 dark:bg-neutral-800 ${error && reason.trim().length < 5 ? 'border-danger-500' : 'border-neutral-200 dark:border-neutral-700'}`} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Queda registrado en el historial." />
@@ -670,6 +785,7 @@ function AuditCard() {
   const actionLabel: Record<string, string> = {
     'user.create': 'creó a', 'user.update': 'editó a',
     'user.suspend': 'suspendió a', 'user.unsuspend': 'reactivó a', 'user.rename': 'renombró a',
+    'user.password_reset': 'blanqueó la contraseña de',
     'user.avatar_delete': 'eliminó la foto de', 'content.publish': 'publicó', 'content.delete': 'eliminó', 'content.section_create': 'creó la sección',
   }
   return (

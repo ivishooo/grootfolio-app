@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react'
 import { Logo } from '@/components/ui/Logo'
 import { GrootAvatar } from '@/components/groot/GrootAvatar'
+import { PasswordInput } from '@/components/ui/PasswordInput'
 
 export const AUTH_INPUT =
   'h-12 w-full rounded-[10px] border border-ctl bg-surface px-3 text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:ring-2 focus:ring-brand-500 aria-[invalid=true]:border-neg'
@@ -70,7 +71,11 @@ export function AuthField({
         {label}
         {optional && <span className="font-normal text-ink-3"> · opcional</span>}
       </span>
-      <input {...input} aria-invalid={error ? true : undefined} className={AUTH_INPUT} />
+      {input.type === 'password' ? (
+        <PasswordInput {...input} aria-invalid={error ? true : undefined} className={AUTH_INPUT} />
+      ) : (
+        <input {...input} aria-invalid={error ? true : undefined} className={AUTH_INPUT} />
+      )}
       {error && <span className="text-xs font-normal text-neg">{error}</span>}
     </label>
   )

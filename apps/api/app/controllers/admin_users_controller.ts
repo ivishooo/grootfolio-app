@@ -22,6 +22,7 @@ import {
   type SuspensionDuration,
 } from '#services/admin/admin_actions'
 import { sendSuspensionEmail } from '#services/mail_service'
+import { resetToTemporaryPassword } from '#services/auth/password_reset_service'
 import {
   bulkSuspendValidator,
   bulkUnsuspendValidator,
@@ -52,6 +53,8 @@ export default class AdminUsersController {
     }
     if (status === 'active' || status === 'suspended') query.where('status', status)
     if (role === 'user' || role === 'admin') query.where('role', role)
+    // Pedidos de blanqueo abiertos (GF-021).
+    if (request.input('resetRequested') === 'true') query.whereNotNull('password_reset_requested_at')
     if (sort === 'name') query.orderBy('full_name', 'asc')
     else if (sort === 'oldest') query.orderBy('created_at', 'asc')
     else query.orderBy('created_at', 'desc')
@@ -90,7 +93,8 @@ export default class AdminUsersController {
         db.raw('count(*)::int as total'),
         db.raw("count(*) filter (where status='active')::int as active"),
         db.raw("count(*) filter (where status='suspended')::int as suspended"),
-        db.raw("count(*) filter (where created_at >= now() - interval '30 days')::int as new_last_30d")
+        db.raw("count(*) filter (where created_at >= now() - interval '30 days')::int as new_last_30d"),
+        db.raw('count(*) filter (where password_reset_requested_at is not null)::int as reset_requests')
       )
       .first()
 
@@ -102,6 +106,7 @@ export default class AdminUsersController {
         active: Number(statsRow?.active ?? 0),
         suspended: Number(statsRow?.suspended ?? 0),
         newLast30d: Number(statsRow?.new_last_30d ?? 0),
+        resetRequests: Number(statsRow?.reset_requests ?? 0),
       },
     })
   }
@@ -173,6 +178,9 @@ export default class AdminUsersController {
     }
     if (payload.password !== undefined) {
       target.password = payload.password // el modelo lo hashea en beforeSave
+      // La eligió otro: que la cambie al entrar (GF-021). Si es la propia, no.
+      target.mustChangePassword = target.id !== currentUser.id
+      target.passwordResetRequestedAt = null
       changed.push('password')
     }
     await target.save()
@@ -201,6 +209,27 @@ export default class AdminUsersController {
     }
 
     return response.status(200).send({ user: target.serialize() })
+  }
+
+  /**
+   * POST /admin/users/:id/reset-password (GF-021) — genera una contraseña
+   * temporal y la devuelve UNA vez para que el admin se la pase al usuario.
+   * Corta sus sesiones y lo obliga a cambiarla al entrar. No aplica a uno mismo
+   * (para eso está Configuración › Seguridad).
+   */
+  async resetPassword({ params, response, currentUser }: HttpContext) {
+    const target = await User.find(params.id)
+    if (!target) {
+      return response.status(404).send({ code: 'USER_NOT_FOUND', message: 'Usuario no encontrado.' })
+    }
+    if (target.id === currentUser.id) {
+      return response.status(422).send({
+        code: 'CANNOT_RESET_OWN_PASSWORD',
+        message: 'Tu propia contraseña se cambia desde Configuración.',
+      })
+    }
+    const temporaryPassword = await resetToTemporaryPassword(target, currentUser)
+    return response.status(200).send({ user: target.serialize(), temporaryPassword })
   }
 
   /** GET /admin/users/:id — detalle con valor real de portafolio y actividad. */

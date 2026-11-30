@@ -5,7 +5,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { DateTime } from 'luxon'
 import User from '#models/user'
-import { loginValidator, refreshValidator, registerValidator } from '#validators/auth'
+import {
+  forgotPasswordValidator,
+  loginValidator,
+  refreshValidator,
+  registerValidator,
+} from '#validators/auth'
+import { requestPasswordReset } from '#services/auth/password_reset_service'
 import {
   InvalidRefreshTokenError,
   issueTokenPair,
@@ -92,6 +98,22 @@ export default class AuthController {
       user: user.serialize(),
       accessToken,
       refreshToken,
+    })
+  }
+
+  /**
+   * POST /auth/forgot-password (GF-021)
+   *
+   * «Olvidé mi contraseña». Sin mailer no hay link por email: avisa a los
+   * admins para que generen una temporal. Siempre 202 con el mismo mensaje,
+   * exista o no el email, para no filtrar qué cuentas hay.
+   */
+  async forgotPassword({ request, response }: HttpContext) {
+    const { email } = await request.validateUsing(forgotPasswordValidator)
+    await requestPasswordReset(email)
+    return response.status(202).send({
+      message:
+        'Si el email está registrado, un administrador va a generarte una contraseña temporal.',
     })
   }
 

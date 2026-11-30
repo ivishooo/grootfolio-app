@@ -1,8 +1,9 @@
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthProvider'
 
 export function ProtectedRoute() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, user } = useAuth()
+  const { pathname } = useLocation()
 
   // Mientras recuperamos la sesion (/me) no decidimos: evita un parpadeo al
   // login al recargar una ruta protegida con un token valido en storage.
@@ -15,6 +16,12 @@ export function ProtectedRoute() {
   }
 
   if (!isAuthenticated) return <Navigate to="/login" replace />
+
+  // Entró con una contraseña temporal que le generó un admin (GF-021): hasta
+  // que elija una propia, no pasa de acá.
+  if (user?.mustChangePassword && pathname !== '/change-password') {
+    return <Navigate to="/change-password" replace />
+  }
 
   return <Outlet />
 }

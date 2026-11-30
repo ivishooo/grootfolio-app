@@ -66,6 +66,16 @@ export default class User extends BaseModel {
   @column({ columnName: 'suspended_by' })
   declare suspendedBy: string | null
 
+  // --- Recuperación de contraseña asistida (GF-021, migración 0013) ---
+
+  /** Cuándo pidió blanquear la contraseña desde el login. null = sin pedido abierto. */
+  @column.dateTime({ columnName: 'password_reset_requested_at' })
+  declare passwordResetRequestedAt: DateTime | null
+
+  /** La contraseña la puso un admin: hay que cambiarla antes de seguir. */
+  @column({ columnName: 'must_change_password' })
+  declare mustChangePassword: boolean
+
   @column.dateTime({ autoCreate: true, columnName: 'created_at' })
   declare createdAt: DateTime
 

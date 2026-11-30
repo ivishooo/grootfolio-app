@@ -62,7 +62,7 @@ export function Groot({ onOpenChat }: { onOpenChat: () => void }) {
 
   if (!g.visible) return null
 
-  const c = grootContenido(g.mode, datos, g.animoIdx)
+  const c = grootContenido(g.mode, datos, g.animoIdx, g.pets)
   const bajaFuerte = dayPct !== null && dayPct <= BAJA_FUERTE
 
   const run = (a: GrootAction) => {

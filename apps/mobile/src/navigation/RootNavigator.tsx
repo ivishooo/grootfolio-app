@@ -6,6 +6,8 @@ import { useAuth } from '@/auth/AuthProvider'
 import { useTheme } from '@/theme/ThemeProvider'
 import { LoginScreen } from '@/screens/LoginScreen'
 import { RegisterScreen } from '@/screens/RegisterScreen'
+import { ForgotPasswordScreen } from '@/screens/ForgotPasswordScreen'
+import { ChangePasswordScreen } from '@/screens/ChangePasswordScreen'
 import { ProfileResultScreen } from '@/screens/ProfileResultScreen'
 import { AddAssetScreen } from '@/screens/AddAssetScreen'
 import { AdminUsersScreen } from '@/screens/AdminUsersScreen'
@@ -24,6 +26,10 @@ import { AppHeader } from './AppHeader'
 export type RootStackParamList = {
   Login: undefined
   Register: undefined
+  /** Prefill con lo que ya escribió en el login (GF-021). */
+  ForgotPassword: { email?: string } | undefined
+  /** Entró con una contraseña temporal: tiene que elegir otra (GF-021). */
+  ChangePassword: undefined
   Main: NavigatorScreenParams<TabParamList> | undefined
   ProfileResult: undefined
   /** `rehacer`: arranca el test aunque ya haya perfil. */
@@ -31,7 +37,8 @@ export type RootStackParamList = {
   Settings: undefined
   /** Prefill desde Activos: «+ Comprar más» / «Vender». */
   AddAsset: { symbol?: string; kind?: 'buy' | 'sell' } | undefined
-  AdminUsers: undefined
+  /** Desde la notificación de un pedido de blanqueo (GF-021): filtra esos usuarios. */
+  AdminUsers: { resetRequested?: boolean } | undefined
   AdminUserDetail: { id: string }
   AdminContent: undefined
   AdminKb: undefined
@@ -57,7 +64,7 @@ function MainWithAssistant() {
 }
 
 export function RootNavigator() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, user } = useAuth()
   const { theme } = useTheme()
 
   // Mientras recuperamos la sesion (/me), evitamos parpadear el login.
@@ -74,7 +81,10 @@ export function RootNavigator() {
     // y todas las pantallas mostraban "‹ Main", que es un nombre interno.
     <GrootProvider>
     <Stack.Navigator screenOptions={{ headerShown: false, headerBackTitle: 'Volver' }}>
-      {isAuthenticated ? (
+      {isAuthenticated && user?.mustChangePassword ? (
+        // Contraseña temporal (GF-021): hasta cambiarla, no hay otra pantalla.
+        <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      ) : isAuthenticated ? (
         <>
           <Stack.Screen name="Main" component={MainWithAssistant} />
           <Stack.Screen name="AddAsset" component={AddAssetScreen} />
@@ -95,6 +105,7 @@ export function RootNavigator() {
         <>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
           <Stack.Screen name="AccountSuspended" component={AccountSuspendedScreen} />
         </>
       )}

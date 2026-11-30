@@ -72,8 +72,11 @@ distinto en el Dashboard y en el ledger de Reportes: no es un error de cálculo,
 son dos preguntas distintas. El Dashboard responde "cuánto vale hoy lo que
 tengo"; el reporte responde "qué pasó en cada operación, en su momento".
 
-Las cotizaciones de divisas se toman de un proveedor externo de tipos de
-cambio, igual que los precios de los activos.
+Para los pesos se usan dos dólares, según qué compraste: si compraste
+**divisas** (por ejemplo dólares en el banco), el **dólar oficial del Banco
+Nación (BNA)**; si compraste **CEDEARs o acciones argentinas**, el **dólar CCL**,
+que es el que ya viene incorporado en su precio en pesos. El resto de las
+monedas sale de un proveedor externo de tipos de cambio.
 
 ## Por qué mi portafolio se muestra en dólares si compré en pesos
 

@@ -5,8 +5,8 @@ import { loginInputSchema } from '@grootfolio/shared'
 import { AuthShell, AuthField, AUTH_SUBMIT } from './AuthShell'
 
 /**
- * Login (rediseño v2, Fase 6). «¿La olvidaste?» no se dibuja: la API no tiene
- * recuperación de contraseña y el SPEC pide no mostrar lo que no tiene backend.
+ * Login (rediseño v2, Fase 6). «¿Olvidaste tu contraseña?» lleva al pedido de
+ * blanqueo asistido por un admin (GF-021).
  */
 
 export function LoginPage() {
@@ -74,6 +74,13 @@ export function LoginPage() {
           onChange={(e) => { setPassword(e.target.value); setErrors((p) => ({ ...p, password: '' })) }}
           error={errors.password}
         />
+        <Link
+          to="/forgot-password"
+          state={{ email }}
+          className="-mt-2 justify-self-end text-[13px] font-semibold text-brand-ink hover:underline"
+        >
+          ¿Olvidaste tu contraseña?
+        </Link>
         {formError && <p className="rounded-lg bg-neg-soft px-3 py-2 text-center text-sm text-neg">{formError}</p>}
         <button type="submit" className={AUTH_SUBMIT} disabled={submitting || (!email && !password)}>
           {submitting ? 'Ingresando…' : 'Ingresar'}

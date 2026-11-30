@@ -20,6 +20,7 @@ const ICONS: Record<AppNotification['type'], { icon: string; color: string }> = 
   'content.published': { icon: '↑', color: '#F97316' },
   'profile.moderated': { icon: '⚐', color: '#D97706' },
   'account.suspended': { icon: '⊘', color: '#DC2626' },
+  'admin.password_reset': { icon: '•••', color: '#D97706' },
 }
 
 function relativeTime(iso: string): string {
@@ -44,6 +45,7 @@ export function NotificationsScreen() {
     if (!n.readAt) markOne.mutate(n.id)
     if (n.type === 'content.published') nav.navigate('Main', { screen: 'Content' })
     else if (n.type === 'profile.moderated') nav.navigate('Settings')
+    else if (n.type === 'admin.password_reset') nav.navigate('AdminUsers', { resetRequested: true })
   }
 
   return (

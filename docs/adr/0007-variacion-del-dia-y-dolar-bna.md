@@ -134,3 +134,24 @@ incorporado el CCL, y convertirlo al oficial inflaría su valor en dólares.
 - La notificación `groot.drop`, que ahora tiene el dato pero no el disparador.
 - El segmentado 1D / 1S / 1M / 1A del gráfico de Inicio.
 - Expresar la variación de los CEDEARs en dólares, descontando el movimiento del CCL.
+
+## Adenda — 2026-11-30 (GF-021): el BNA también para mostrar en pesos
+
+El punto 2 dejó al dólar BNA valuando las divisas, pero la moneda de
+visualización seguía yendo por `FX_ARS_SOURCE`: quien elegía ver la app en ARS
+veía sus dólares convertidos al **CCL**, mientras la posición en dólares estaba
+valuada al **BNA**. Dos dólares en la misma pantalla.
+
+Desde GF-021, todo lo que es **pesos ↔ otra moneda** usa el BNA:
+
+- `GET /fx/rates` (moneda de visualización en web y mobile) pide la tasa de ARS
+  con `{ ars: 'bna' }`. EUR → ARS también queda al BNA, porque EUR sale de
+  Frankfurter contra USD.
+- Configuración muestra la tasa en uso («US$ 1 = $ 1.600, dólar BNA») cuando la
+  moneda elegida es ARS.
+- Cargar activo › Divisas, con el precio en pesos, sugiere «Hoy, al dólar BNA:
+  $ X» con la misma tasa.
+
+**Sin cambios:** CEDEARs y acciones `.BA` siguen convirtiendo con el CCL
+(ADR-0005), por la misma razón de siempre: es el dólar implícito en el precio de
+BYMA. Se sigue usando el punto medio entre compra y venta del BNA.

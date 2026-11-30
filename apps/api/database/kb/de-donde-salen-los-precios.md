@@ -12,12 +12,15 @@ tener que pedirlos otra vez en cada pantalla.
 
 - **Criptomonedas**: CoinGecko.
 - **Acciones** (estadounidenses y argentinas): Yahoo Finance.
-- **Divisas**: un proveedor de tipos de cambio de referencia.
+- **Divisas**: el dólar oficial del Banco Nación (BNA) para el peso, y un
+  proveedor de referencia internacional para el euro y el resto.
 - **Bonos**: por ahora **no tienen cotización automática**.
 
 Todos los precios se llevan a dólares, que es la moneda base de la aplicación.
 Cuando un activo cotiza en otra moneda —por ejemplo una acción argentina, que
-cotiza en pesos— se convierte usando la cotización de esa moneda.
+cotiza en pesos— se convierte usando la cotización de esa moneda: el dólar CCL
+para acciones argentinas y CEDEARs, y el dólar BNA para las divisas y para
+mostrar la aplicación en pesos.
 
 ## Cada cuánto se actualizan
 

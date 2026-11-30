@@ -5,8 +5,9 @@ status: published
 ---
 
 El **asistente** es el chat que aparece en la burbuja naranja abajo a la
-derecha, tanto en la web como en la aplicación móvil. Está para responder dudas
-sobre cómo usar GrootFolio y sobre los conceptos de inversión que el equipo
+derecha, tanto en la web como en la aplicación móvil. Lo atiende **Groot**, el
+gato de la aplicación (ver «Quién es Groot»). Está para responder dudas sobre
+cómo usar GrootFolio y sobre los conceptos de inversión que el equipo
 documentó.
 
 ## Qué puede responder

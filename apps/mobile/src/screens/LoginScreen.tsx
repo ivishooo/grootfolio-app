@@ -10,8 +10,8 @@ import { FormField } from '@/components/ui/FormField'
 import { AuthLayout, AuthSubmit } from './AuthLayout'
 
 /**
- * Login mobile (rediseño v2, Fase 6). «¿La olvidaste?» no se dibuja: la API no
- * tiene recuperación de contraseña.
+ * Login mobile (rediseño v2, Fase 6). «¿Olvidaste tu contraseña?» lleva al
+ * pedido de blanqueo asistido por un admin (GF-021).
  */
 export function LoginScreen() {
   const { theme } = useTheme()
@@ -77,6 +77,15 @@ export function LoginScreen() {
         secureTextEntry
         height={48}
       />
+      <TouchableOpacity
+        testID="login-olvide"
+        onPress={() => nav.navigate('ForgotPassword', { email: email.trim() || undefined })}
+        accessibilityRole="link"
+        hitSlop={6}
+        style={{ alignSelf: 'flex-end', marginTop: -4, minHeight: 32, justifyContent: 'center' }}
+      >
+        <Text style={{ color: theme.brand.ink, fontSize: 13, fontWeight: '600' }}>¿Olvidaste tu contraseña?</Text>
+      </TouchableOpacity>
       {formError && <Text style={{ color: theme.trend.neg, textAlign: 'center', fontSize: 13 }}>{formError}</Text>}
       <AuthSubmit testID="login-submit" onPress={handleLogin} disabled={submitting || (!email && !password)}>
         {submitting ? 'Ingresando…' : 'Ingresar'}

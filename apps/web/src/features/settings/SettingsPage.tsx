@@ -1,7 +1,8 @@
 /**
  * Configuración (rediseño v2, Fase 5). SPEC-pantallas › Configuración.
  * Ancho máximo 680. Perfil (foto, nombre, email que no se cambia),
- * Preferencias (moneda y tema Claro / Oscuro / Sistema), Avisos y «Cerrar
+ * Preferencias (moneda y tema Claro / Oscuro / Sistema), Seguridad (cambio de
+ * contraseña, GF-021), Avisos y «Cerrar
  * sesión» como link.
  *
  * En Avisos solo va «Mostrar a Groot». Los switches que no tienen backend no se
@@ -19,6 +20,7 @@ import type { SupportedCurrency } from '@grootfolio/shared'
 import { useMoney } from '@/lib/money'
 import { useDeleteAvatar, useUpdateProfile, useUploadAvatar } from '@/lib/queries'
 import { useToast } from '@/components/ui/ToastProvider'
+import { ChangePasswordForm } from '@/features/auth/ChangePasswordForm'
 
 const CARD = 'rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(15,23,42,.05)] dark:shadow-none'
 const BTN_SEC = 'h-9 rounded-lg border border-ctl bg-surface px-3 text-[13px] font-semibold hover:bg-muted disabled:opacity-50'
@@ -202,6 +204,9 @@ function PreferencesSection() {
         hint={
           <>
             {formatCurrency(1234)} se ve como {money.format(1234)}. Las operaciones se guardan en USD.
+            {money.currency === 'ARS' && (
+              <span className="block">Los pesos se calculan con el dólar oficial del Banco Nación: US$ 1 = {formatCurrency(money.rate, 'ARS')}.</span>
+            )}
             {money.isFallback && <span className="block text-warning-600 dark:text-warning-500">No pudimos obtener la cotización de {money.preferred}; por ahora se muestra en USD.</span>}
           </>
         }
@@ -223,6 +228,40 @@ function PreferencesSection() {
       <Row title="Tema" labelId="theme-label" hint="«Sistema» sigue la configuración de tu dispositivo.">
         <ThemeSegmented />
       </Row>
+    </section>
+  )
+}
+
+/**
+ * Seguridad (GF-021): cambio de contraseña propio. Cerrado por defecto para no
+ * sumar tres campos a una pantalla que casi siempre se abre por otra cosa.
+ */
+function SecuritySection() {
+  const { toast } = useToast()
+  const [open, setOpen] = useState(false)
+  return (
+    <section className={CARD}>
+      <h2 className="mb-3 text-[15px] font-semibold">Seguridad</h2>
+      <Row title="Contraseña" hint="Al cambiarla se cierran tus otras sesiones abiertas.">
+        {!open && (
+          <button type="button" className={BTN_SEC} onClick={() => setOpen(true)}>
+            Cambiar contraseña
+          </button>
+        )}
+      </Row>
+      {open && (
+        <div className="mt-3 grid gap-3">
+          <ChangePasswordForm
+            onDone={() => {
+              setOpen(false)
+              toast('Contraseña actualizada', 'success', { description: 'Cerramos tus otras sesiones.' })
+            }}
+          />
+          <button type="button" className="justify-self-center text-[13px] font-semibold text-ink-3 hover:text-ink" onClick={() => setOpen(false)}>
+            Cancelar
+          </button>
+        </div>
+      )}
     </section>
   )
 }
@@ -259,6 +298,7 @@ export function SettingsPage() {
 
       <ProfileSection />
       <PreferencesSection />
+      <SecuritySection />
 
       <section className={CARD}>
         <h2 className="mb-3 text-[15px] font-semibold">Avisos</h2>

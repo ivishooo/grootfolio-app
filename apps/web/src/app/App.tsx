@@ -14,6 +14,8 @@ import { AdminContentPage } from '@/features/admin/AdminContentPage'
 import { AdminKbPage } from '@/features/admin/AdminKbPage'
 import { ContentLibraryPage } from '@/features/content/ContentLibraryPage'
 import { AccountSuspendedPage } from '@/features/auth/AccountSuspendedPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { NotFoundPage } from '@/features/errors/NotFoundPage'
 import { AppLayout } from '@/components/ui/AppLayout'
 import { ProtectedRoute } from '@/auth/ProtectedRoute'
@@ -24,8 +26,10 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/account/suspended" element={<AccountSuspendedPage />} />
       <Route element={<ProtectedRoute />}>
+        <Route path="/change-password" element={<ChangePasswordPage />} />
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />

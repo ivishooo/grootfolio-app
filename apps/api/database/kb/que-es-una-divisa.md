@@ -44,10 +44,31 @@ El catálogo incluye las monedas más usadas: dólar, euro, libra, yen, franco
 suizo, dólar canadiense y australiano, real, yuan, peso mexicano, peso chileno,
 peso uruguayo y peso argentino.
 
-Sus cotizaciones se consultan a un proveedor de tipos de cambio de referencia.
 Como el dólar es la moneda base de la aplicación, una tenencia en dólares se
 valúa uno a uno, y el resto se convierte a dólares para poder sumarse al total
 de tu cartera.
+
+## Qué dólar usa GrootFolio para las divisas
+
+Para todo lo que es **pesos contra otra moneda**, GrootFolio usa el **dólar
+oficial del Banco Nación (BNA)**, que es al que efectivamente comprás o vendés
+dólares en el banco:
+
+- Al **valuar** tus dólares, euros o pesos cargados como divisa.
+- Al calcular el **costo** de una compra de divisas hecha en pesos, con el
+  dólar BNA del día de la operación.
+- Al **mostrar los importes en pesos**, si elegiste ver la aplicación en ARS
+  desde Configuración.
+- Al **sugerirte el precio** cuando cargás una compra de dólares pagada en
+  pesos.
+
+Se toma el punto medio entre la compra y la venta del BNA. El euro y las otras
+monedas se cotizan contra el dólar con un proveedor de referencia
+internacional, y de ahí a pesos con el mismo dólar BNA.
+
+Los **CEDEARs y las acciones argentinas** son la excepción: su precio en pesos
+ya trae incorporado el dólar contado con liquidación (CCL), así que para
+pasarlos a dólares se usa ese, no el BNA.
 
 Ojo con no confundir dos cosas distintas: una es tener una **posición en
 divisas** como activo; otra es la **moneda del precio** que elegís al cargar

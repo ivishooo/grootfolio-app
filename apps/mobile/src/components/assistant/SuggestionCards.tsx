@@ -18,6 +18,7 @@ const SUGGESTIONS: { question: string; hint: string; icon: IconKind }[] = [
   { question: '¿Cómo cargo una transacción?', hint: 'Guía paso a paso · 30 s', icon: 'doc' },
   { question: '¿Qué es el P&L no realizado?', hint: 'Concepto explicado con ejemplo', icon: 'chart' },
   { question: '¿Para qué sirve diversificar?', hint: 'Cómo se reparte el riesgo', icon: 'shield' },
+  { question: '¿Quién sos, Groot?', hint: 'El gato detrás de GrootFolio', icon: 'doc' },
 ]
 
 const PATHS: Record<IconKind, string> = {
@@ -64,7 +65,7 @@ export function SuggestionCards({ onPick }: { onPick: (question: string) => void
           {firstName ? `Hola ${firstName}` : 'Hola'}
         </Text>
         <Text style={{ color: theme.text.secondary, fontSize: 14, lineHeight: 20 }}>
-          Puedo ayudarte con el uso de GrootFolio y con los temas de inversión que documentamos.
+          Soy Groot, el gato de la casa. Te ayudo con el uso de GrootFolio y con los temas de inversión que documentamos.
           Si algo no está documentado, te lo digo — no lo invento.
         </Text>
       </View>

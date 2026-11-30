@@ -26,6 +26,7 @@ router.group(() => {
   router.post('/login', '#controllers/auth_controller.login') // GF-207
   router.post('/refresh', '#controllers/auth_controller.refresh') // GF-208
   router.post('/logout', '#controllers/auth_controller.logout') // GF-208
+  router.post('/forgot-password', '#controllers/auth_controller.forgotPassword') // GF-021
 }).prefix('/auth')
 
 // Endpoints autenticados (requieren access token via middleware.auth()).
@@ -50,6 +51,7 @@ router
 
     // Perfil propio (F3)
     router.patch('/me', '#controllers/me_controller.update')
+    router.patch('/me/password', '#controllers/me_controller.changePassword') // GF-021
     router.post('/me/avatar', '#controllers/me_controller.uploadAvatar')
     router.delete('/me/avatar', '#controllers/me_controller.deleteAvatar')
 
@@ -83,6 +85,7 @@ router
     router.post('/users/bulk-unsuspend', '#controllers/admin_users_controller.bulkUnsuspend')
     router.post('/users/:id/suspend', '#controllers/admin_users_controller.suspend')
     router.post('/users/:id/unsuspend', '#controllers/admin_users_controller.unsuspend')
+    router.post('/users/:id/reset-password', '#controllers/admin_users_controller.resetPassword') // GF-021
     router.delete('/users/:id/avatar', '#controllers/admin_users_controller.deleteAvatar')
     router.patch('/users/:id/name', '#controllers/admin_users_controller.rename')
     router.get('/audit-logs', '#controllers/admin_audit_controller.index')

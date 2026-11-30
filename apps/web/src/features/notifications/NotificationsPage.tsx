@@ -25,6 +25,7 @@ export function NotificationsPage() {
     if (!n.readAt) markOne.mutate(n.id)
     if (n.type === 'content.published') navigate('/content')
     else if (n.type === 'profile.moderated') navigate('/settings')
+    else if (n.type === 'admin.password_reset') navigate('/admin/users?resetRequested=true')
   }
 
   return (

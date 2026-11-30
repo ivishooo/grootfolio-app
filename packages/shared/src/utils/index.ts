@@ -322,3 +322,4 @@ export function formatPctArrow(value: number | null | undefined, fractionDigits 
 
 // Groot, el asistente (rediseño v2, ADR-0006)
 export * from './groot'
+export * from './calendar'

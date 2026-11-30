@@ -5,6 +5,7 @@ export const NOTIF_ICONS: Record<AppNotification['type'], { icon: string; color:
   'content.published': { icon: '↑', color: '#F97316' },
   'profile.moderated': { icon: '⚐', color: '#D97706' },
   'account.suspended': { icon: '⊘', color: '#DC2626' },
+  'admin.password_reset': { icon: '•••', color: '#D97706' },
 }
 
 export function relativeTime(iso: string): string {

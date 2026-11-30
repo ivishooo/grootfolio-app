@@ -1,4 +1,6 @@
 import { useId, useState } from 'react'
+import { EyeIcon } from './PasswordInput'
+import { DatePicker } from './DatePicker'
 
 interface InputProps {
   label: string
@@ -75,6 +77,19 @@ export function Input({
           className={cls}
           {...aria}
         />
+      ) : type === 'date' ? (
+        // Fechas con el calendario propio (GF-021), no el del navegador.
+        <DatePicker
+          id={inputId}
+          value={value}
+          onChange={onChange}
+          min={min !== undefined ? String(min) : undefined}
+          max={max !== undefined ? String(max) : undefined}
+          placeholder={placeholder}
+          className={`${cls} h-[38px]`}
+          aria-invalid={aria['aria-invalid']}
+          aria-describedby={aria['aria-describedby']}
+        />
       ) : isPassword ? (
         <div className="relative">
           <input
@@ -92,20 +107,7 @@ export function Input({
             aria-label={revealed ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             className="absolute inset-y-0 right-0 flex items-center pr-3 text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
-              <circle cx="12" cy="12" r="3" />
-              {revealed && <path d="M3 3l18 18" />}
-            </svg>
+            <EyeIcon off={revealed} />
           </button>
         </div>
       ) : (
