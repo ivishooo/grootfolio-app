@@ -15,7 +15,10 @@ test('cargar una compra en tres pasos lleva a Inicio', async ({ page }) => {
   // 3 · Cantidad y precio.
   await page.getByLabel('Cantidad').fill('0.1')
   await page.getByLabel('Precio que pagaste').fill('50000')
-  await page.getByLabel('Fecha de compra').fill('2026-01-15')
+  // La fecha es el DatePicker propio (GF-021), no un input nativo: lo abrimos
+  // y elegimos el atajo «Ayer».
+  await page.getByLabel('Fecha de compra').click()
+  await page.getByRole('dialog', { name: 'Elegir fecha' }).getByRole('button', { name: 'Ayer' }).click()
   const creada = page.waitForResponse((r) => r.url().endsWith('/transactions') && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Guardar compra' }).click()
   const { transaction } = (await (await creada).json()) as { transaction: { id: string } }
